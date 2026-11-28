@@ -10460,7 +10460,11 @@ class MainWindow(QMainWindow):
 
         print_menu.addSeparator()
 
+        action_draw_list = QAction("Список для жеребьевки…", self)
+        action_draw_list.triggered.connect(self.print_draw_list_for_drawing)
+        print_menu.addAction(action_draw_list)
 
+        print_menu.addSeparator()
         # ---- Чистые таблицы ----
         clean_tables_menu = print_menu.addMenu("📋 Чистые таблицы")
 
@@ -31511,66 +31515,7 @@ class MainWindow(QMainWindow):
         if self.stage_for_runner_combo.count() > 0:
             self.stage_for_runner_combo.setCurrentIndex(0)
             self.sync_runner_stage_to_schedule(self.stage_for_runner_combo.currentText())
-# ====== new
-    # def update_runner_stages(self):
-    #     """Список этапов для печати бегунков с учётом пола и смешанных (mix)."""
-    #     self.stage_for_runner_combo.blockSignals(True)
-    #     self.stage_for_runner_combo.clear()
 
-    #     if not self.current_title_id:
-    #         self.stage_for_runner_combo.blockSignals(False)
-    #         return
-
-    #     sex = self.current_sex if self.current_sex else "man"
-
-    #     # Свои этапы + все смешанные (mix)
-    #     stages = System.select().where(
-    #         (System.title_id == self.current_title_id) &
-    #         (System.sex.in_([sex, "mix"]))
-    #     ).order_by(System.id)
-
-    #     for stage in stages:
-    #         razryad = self._detect_razryad_for_stage(stage)
-    #         display = f"{stage.stage} — {razryad}"
-    #         self.stage_for_runner_combo.addItem(display, stage.id)
-    #         idx = self.stage_for_runner_combo.count() - 1
-    #         # Дополнительные данные для последующего использования
-    #         self.stage_for_runner_combo.setItemData(idx, stage.stage,  Qt.UserRole + 1)  # имя этапа
-    #         self.stage_for_runner_combo.setItemData(idx, razryad,       Qt.UserRole + 2)  # разряд
-    #         self.stage_for_runner_combo.setItemData(idx, stage.sex,     Qt.UserRole + 3)  # пол этапа
-
-    #     self.stage_for_runner_combo.blockSignals(False)
-
-    #     if self.stage_for_runner_combo.count() > 0:
-    #         self.stage_for_runner_combo.setCurrentIndex(0)
-    #         self.sync_runner_stage_to_schedule(self.get_current_runner_stage_name())
-
-
-    # def get_current_runner_stage_name(self):
-    #     """Имя текущего этапа из itemData (без разряда в строке)."""
-    #     idx = self.stage_for_runner_combo.currentIndex()
-    #     if idx < 0:
-    #         return ""
-    #     name = self.stage_for_runner_combo.itemData(idx, Qt.UserRole + 1)
-    #     return name or self.stage_for_runner_combo.currentText()
-
-
-    # def get_current_runner_razryad(self):
-    #     idx = self.stage_for_runner_combo.currentIndex()
-    #     if idx < 0:
-    #         return "Одиночный разряд"
-    #     return (self.stage_for_runner_combo.itemData(idx, Qt.UserRole + 2)
-    #             or "Одиночный разряд")
-
-
-    # def get_current_runner_stage_sex(self):
-    #     idx = self.stage_for_runner_combo.currentIndex()
-    #     if idx < 0:
-    #         return self.current_sex or "man"
-    #     return (self.stage_for_runner_combo.itemData(idx, Qt.UserRole + 3)
-    #             or self.current_sex or "man")
-
-#============
     def update_schedule_stages(self):
         """Обновление списка этапов для расписания с учётом пола"""
         self.schedule_stage_combo.blockSignals(True)
@@ -35328,6 +35273,26 @@ class MainWindow(QMainWindow):
         self.create_gsk_list()
 
 # ========== Просмотр файлов в PDF =============
+    # Этапы, для которых список для жеребьевки не нужен
+    _EXCLUDED_STAGE_NAMES = {
+        "Квалификация",
+        "Квалификация. 1-й полуфинал",
+        "Квалификация. 2-й полуфинал",
+    }
+
+    def _is_drawable_stage(self, stage_obj):
+        """True, если для этапа нужен список для жеребьевки.
+
+        False для:
+        • квалификации и её полуфиналов (уже проведены);
+        • парных этапов (список для парной жеребьёвки не создаётся).
+        """
+        name = (stage_obj.stage or "").strip()
+        if name in self._EXCLUDED_STAGE_NAMES:
+            return False
+        # if self._is_pair_stage(stage_obj):
+        #     return False
+        return True
 # Титульный лист
     def view_title_page(self):
         """Просмотр титульного листа: если файл существует - открыть, иначе предложить создать"""
@@ -36110,7 +36075,395 @@ class MainWindow(QMainWindow):
             ('LINEBELOW',     (0, 0), (0, 0), 0.5, colors.grey),
         ]))
         return inner
-#
+# =============
+    def _fetch_final_draw_data(self, system_id):
+        """Данные для списка жеребьёвки финала из System + Choice.
+
+        Returns: (groups, num_groups, mesta_exit, sex_label)
+            groups: {group_name: {place: {"name": ..., "region": ..., "region_count": 0}}}
+        """
+        system = System.get_or_none(System.id == system_id)
+        if not system:
+            return {}, 0, 0, ""
+
+        title_id = self.current_title_id
+        sex = system.sex or "man"
+        stage_exit = (system.stage_exit or "Квалификация").strip()
+        mesta_exit = max(1, int(system.mesta_exit or 1))
+        s_low = stage_exit.lower()
+
+        # Выбор полей Choice по источнику
+        if "полуфинал" in s_low:
+            group_field, place_field, fallback = "sf_group", "mesto_semi_final", "posev_sf"
+            # 1-й или 2-й полуфинал
+            if "2-й" in s_low or "2й" in s_low or s_low.endswith("2"):
+                semi_num = 2
+            else:
+                semi_num = 1
+            q = Choice.select().where(
+                (Choice.title_id == title_id) &
+                (Choice.sex == sex) &
+                (Choice.semi_final == semi_num) &
+                (Choice.sf_group.is_null(False))
+            )
+        elif "финал" in s_low:
+            group_field, place_field, fallback = "final", "mesto_final", "posev_final"
+            q = Choice.select().where(
+                (Choice.title_id == title_id) &
+                (Choice.sex == sex) &
+                (Choice.final.is_null(False))
+            )
+        else:  # Квалификация
+            group_field, place_field, fallback = "group", "mesto_group", "posev_group"
+            q = Choice.select().where(
+                (Choice.title_id == title_id) &
+                (Choice.sex == sex) &
+                (Choice.group.is_null(False))
+            )
+
+        groups = {}
+        for ch in q:
+            gname = getattr(ch, group_field, None)
+            if not gname:
+                continue
+
+            place = getattr(ch, place_field, None)
+            if place is None:
+                place = getattr(ch, fallback, None)
+            if not place:
+                continue
+            place = int(place)
+            if place < 1 or place > mesta_exit:
+                continue
+
+            # ФИО (инициалы) — из Player.fio через FK
+            fio = ch.family or ""
+            try:
+                if ch.player_choice and ch.player_choice.fio:
+                    fio = ch.player_choice.fio
+            except Exception:
+                pass
+
+            region = (ch.region or "").strip()
+            groups.setdefault(gname, {})[place] = {
+                "name": self._shorten_fio(fio),
+                "region": region,
+                "region_count": 0,
+            }
+
+        sex_label_map = {
+            "mix": "Смешанные пары",
+            "man": "Мужчины", "men": "Мужчины", "m": "Мужчины", "male": "Мужчины",
+            "woman": "Женщины", "women": "Женщины", "w": "Женщины", "f": "Женщины",
+            "female": "Женщины",
+        }
+        sex_label = sex_label_map.get(sex.lower(), sex)
+
+        return groups, len(groups), mesta_exit, sex_label
+
+    def _generate_draw_list_pdf(self, system_id, stage_name):
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
+                                        Paragraph, Spacer)
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER
+        from xml.sax.saxutils import escape
+        import os, re
+
+        # ---------- Данные ----------
+        groups, num_groups, mesta_exit, sex_label = self._fetch_final_draw_data(system_id)
+        if not groups:
+            QMessageBox.warning(
+                self, "Ошибка",
+                "Нет игроков, прошедших в финал из указанного этапа.\n"
+                "Проверьте: заполнены ли места (mesto_*) и stage_exit в System."
+            )
+            return
+
+        if mesta_exit > 8:
+            QMessageBox.warning(
+                self, "Подозрительные данные",
+                f"В System.mesta_exit = {mesta_exit}. Это аномально для финала.\n"
+                f"Проверьте этап в БД."
+            )
+            return
+
+        sorted_group_names = sorted(groups.keys(), key=self._group_num_from_name)
+
+        # Сквозной счётчик регионов (в порядке вывода: группа 1..N, место 1..M)
+        region_counters = {}
+        for gname in sorted_group_names:
+            for place in sorted(groups[gname].keys()):
+                info = groups[gname][place]
+                region = info["region"]
+                cnt = region_counters.get(region, 0) + 1
+                region_counters[region] = cnt
+                info["region_count"] = cnt
+
+        places = list(range(1, mesta_exit + 1))
+        max_place_num = mesta_exit
+
+        # Ориентация: ≤8 групп → альбомная, иначе книжная
+        page_size = landscape(A4) if num_groups <= 8 else A4
+        two_columns = (num_groups >= 16 and mesta_exit >= 2)
+        compact = two_columns or num_groups >= 16
+
+        # ---------- Метаданные ----------
+        title = Title.get_or_none(Title.id == self.current_title_id)
+        comp_name = title.name if title else ""
+
+        # ---------- Файл ----------
+        pdf_dir = "runners"
+        if not os.path.exists(pdf_dir):
+            os.makedirs(pdf_dir)
+        short = (getattr(title, "short_name_comp", None) or comp_name or "tour")
+        clean_name = re.sub(r'[\\/*?:"<>|]', "", str(short))[:50]
+        clean_stage = re.sub(r'[\\/*?:"<>|]', "", stage_name)[:40]
+        filename = os.path.join(pdf_dir, f"{clean_name}_draw_{clean_stage}.pdf")
+
+        doc = SimpleDocTemplate(
+            filename, pagesize=page_size,
+            leftMargin=8 * mm, rightMargin=8 * mm,
+            topMargin=8 * mm, bottomMargin=8 * mm,
+        )
+
+        # ---------- Стили ----------
+        styles = getSampleStyleSheet()
+        if compact:
+            cell_font, name_font, region_font, place_font, header_font = 6.5, 6.5, 5.5, 6.5, 6.5
+        else:
+            cell_font, name_font, region_font, place_font, header_font = 8, 8.5, 6.5, 8, 8
+
+        title_style = ParagraphStyle("T", parent=styles["Heading1"], alignment=TA_CENTER,
+                                    fontName="DejaVuSerif-Bold",
+                                    fontSize=12 if compact else 14,
+                                    leading=14 if compact else 16)
+        sub_style = ParagraphStyle("S", parent=styles["Normal"], alignment=TA_CENTER,
+                                fontName="DejaVuSerif",
+                                fontSize=9 if compact else 11,
+                                leading=11 if compact else 13)
+        cell_style = ParagraphStyle("C", parent=styles["Normal"], fontName="DejaVuSerif",
+                                    fontSize=cell_font, leading=cell_font + 0.5)
+        place_style = ParagraphStyle("P", parent=cell_style, alignment=TA_CENTER)
+        name_cell_style = ParagraphStyle("N", parent=cell_style,
+                                        fontSize=name_font, leading=name_font + 0.5)
+        region_cell_style = ParagraphStyle("R", parent=cell_style,
+                                        fontSize=region_font, leading=region_font + 0.5,
+                                        textColor=colors.HexColor("#555555"))
+        header_style = ParagraphStyle("H", parent=cell_style, fontName="DejaVuSerif-Bold",
+                                    fontSize=header_font, alignment=TA_CENTER)
+
+        def make_player_cell(info):
+            if not info:
+                return Paragraph("", cell_style)
+            name_p = Paragraph(escape(info["name"]), name_cell_style)
+            region_p = Paragraph(escape(info["region"]), region_cell_style)
+            cell = Table([[name_p], [region_p]], colWidths=[None])
+            cell.setStyle(TableStyle([
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]))
+            return cell
+
+        def make_group_cells(gname):
+            cells = [Paragraph(str(self._group_num_from_name(gname)), place_style)]
+            for place in places:
+                info = groups.get(gname, {}).get(place)
+                if info:
+                    cells.append(Paragraph(str(place), place_style))
+                    cells.append(make_player_cell(info))
+                    cells.append(Paragraph(str(info["region_count"]), place_style))
+                else:
+                    cells.extend([Paragraph("", cell_style)] * 3)
+            return cells
+
+        def make_empty_cells():
+            return [Paragraph("", cell_style)] * (1 + 3 * len(places))
+
+        # Заголовки
+        if len(places) == 1:
+            header_rows = [[
+                Paragraph("Группа", header_style),
+                Paragraph("Место",  header_style),
+                Paragraph("Игрок",  header_style),
+                Paragraph("КР",     header_style),
+            ]]
+        else:
+            h1 = [Paragraph("Группа", header_style)]
+            h2 = [Paragraph("", header_style)]
+            for place in places:
+                h1.extend([Paragraph(f"Место {place}", header_style),
+                        Paragraph("", header_style),
+                        Paragraph("", header_style)])
+                h2.extend([Paragraph("№", header_style),
+                        Paragraph("Игрок", header_style),
+                        Paragraph("КР", header_style)])
+            header_rows = [h1, h2]
+
+        # Таблица
+        page_w = page_size[0] - 16 * mm
+
+        def safe_widths(avail, n_places):
+            grp_w = max(avail * 0.10, 6 * mm)
+            place_w = max(avail * 0.06, 3 * mm)
+            kr_w = max(avail * 0.08, 3 * mm)
+            leftover = avail - grp_w - n_places * (place_w + kr_w)
+            player_w = leftover / n_places if n_places else avail * 0.4
+            player_w = max(player_w, 8 * mm)
+            return grp_w, place_w, player_w, kr_w
+
+        if two_columns:
+            half = (num_groups + 1) // 2
+            left, right = sorted_group_names[:half], sorted_group_names[half:]
+            max_rows = max(len(left), len(right))
+            sep = [Paragraph("", cell_style)]
+            data = [hrow + sep + hrow for hrow in header_rows]
+            for idx in range(max_rows):
+                lc = make_group_cells(left[idx]) if idx < len(left) else make_empty_cells()
+                rc = make_group_cells(right[idx]) if idx < len(right) else make_empty_cells()
+                data.append(lc + sep + rc)
+
+            sep_w = 3 * mm
+            grp_w, place_w, player_w, kr_w = safe_widths((page_w - sep_w) / 2, max_place_num)
+            col_widths = []
+            for side in range(2):
+                col_widths.append(grp_w)
+                for _ in range(max_place_num):
+                    col_widths.extend([place_w, player_w, kr_w])
+                if side == 0:
+                    col_widths.append(sep_w)
+            n_side = 1 + 3 * max_place_num
+        else:
+            data = list(header_rows)
+            for gname in sorted_group_names:
+                data.append(make_group_cells(gname))
+            grp_w, place_w, player_w, kr_w = safe_widths(page_w, max_place_num)
+            col_widths = [grp_w]
+            for _ in range(max_place_num):
+                col_widths.extend([place_w, player_w, kr_w])
+
+        table = Table(data, colWidths=col_widths, repeatRows=len(header_rows))
+        tstyle = [
+            ("FONTNAME", (0, 0), (-1, -1), "DejaVuSerif"),
+            ("FONTSIZE", (0, 0), (-1, -1), cell_font),
+            ("BACKGROUND", (0, 0), (-1, len(header_rows) - 1), colors.HexColor("#E8E8E8")),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.black),
+            ("TOPPADDING", (0, 0), (-1, -1), 1),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+            ("LEFTPADDING", (0, 0), (-1, -1), 1),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 1),
+        ]
+        if len(places) > 1:
+            tstyle.append(("SPAN", (0, 0), (0, 1)))
+            if two_columns:
+                for side_start in (0, n_side + 1):
+                    col = side_start + 1
+                    for _ in places:
+                        tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
+                        col += 3
+            else:
+                col = 1
+                for _ in places:
+                    tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
+                    col += 3
+        table.setStyle(TableStyle(tstyle))
+
+        story = [
+            Paragraph(escape(comp_name or ""), title_style),
+            Paragraph(
+                f"Список для жеребьевки — {escape(stage_name)} — {escape(sex_label)}",
+                sub_style,
+            ),
+            Spacer(1, 3 * mm),
+            table,
+        ]
+        doc.build(story)
+
+        QMessageBox.information(self, "Успех", f"Список сохранён в:\n{filename}")
+        if QMessageBox.question(self, "Открыть файл", "Открыть созданный PDF?",
+                                QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
+            if sys.platform == "win32":
+                os.startfile(filename)
+            else:
+                os.system(f'open "{filename}"')
+
+    def print_draw_list_for_drawing(self):
+        """Печать -> Список для жеребьевки (только одиночные разряды)."""
+        if not getattr(self, "current_title_id", None):
+            QMessageBox.warning(self, "Ошибка", "Не выбран турнир.")
+            return
+
+        # Находим все финалы
+        all_finals = list(System.select().where(
+            (System.title_id == self.current_title_id) &
+            (System.sex == self.current_sex) &
+            (System.stage.contains("финал")) &
+            (~System.stage.contains("полуфинал"))
+        ).order_by(System.id)
+        )
+
+        if not all_finals:
+            QMessageBox.warning(
+                self, "Нет одиночных финалов",
+                "В базе нет одиночных финалов по текущему турниру/полу.\n\n"
+                "Список для жеребьёвки создаётся только для одиночных разрядов."
+            )
+            return
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Список для жеребьевки")
+        dlg.setModal(True)
+        dlg.setMinimumWidth(420)
+
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel("Выберите финал (только одиночные разряды):"))
+        combo = QComboBox()
+        for s in all_finals:
+            combo.addItem(s.stage, s.id)
+        lay.addWidget(combo)
+
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        lay.addWidget(bb)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+
+        if dlg.exec_() != QDialog.Accepted:
+            return
+
+        system_id = combo.currentData()
+        stage_name = all_finals[combo.currentIndex()].stage
+
+        self._generate_draw_list_pdf(system_id, stage_name)
+    @staticmethod
+    def _shorten_fio(fio):
+        """'Иванов Иван Иванович' → 'Иванов И.И.'; 'Иванов Иван' → 'Иванов И.'."""
+        if not fio:
+            return ""
+        parts = fio.strip().split()
+        if len(parts) == 1:
+            return parts[0]
+        return parts[0] + " " + "".join(p[0] + "." for p in parts[1:] if p)
+    @staticmethod
+    def _group_num_from_name(name):
+        """'3 группа' → 3; 'группа 12' → 12; 'Финал. 3 группа' → 3."""
+        import re
+        s = str(name or "")
+        m = re.search(r"группа\s*(\d+)", s, re.IGNORECASE)
+        if m:
+            return int(m.group(1))
+        m = re.search(r"(\d+)\s*группа", s, re.IGNORECASE)
+        if m:
+            return int(m.group(1))
+        nums = re.findall(r"\d+", s)
+        return int(nums[-1]) if nums else 0
+
 class ClearDeletedDialog(QDialog):
     """
     Диалог очистки архива удалённых игроков.
