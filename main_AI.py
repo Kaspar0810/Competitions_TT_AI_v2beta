@@ -4429,6 +4429,17 @@ class MainWindow(QMainWindow):
         self.subgroup_for_runner_combo.setStyleSheet("padding: 5px; font-size: 11px;")
         print_layout.addRow("Группа/Финал:", self.subgroup_for_runner_combo)
 
+        self.assumed_matches_checkbox = QCheckBox(
+            "Предполагаемые матчи (пустые / один игрок)"
+        )
+        self.assumed_matches_checkbox.setStyleSheet("padding: 5px; font-size: 11px;")
+        self.assumed_matches_checkbox.setToolTip(
+            "Разрешить печать бегунков для матчей, где участники ещё не определились.\n"
+            "Применяется только в финалах по олимпийской системе."
+        )
+        self.assumed_matches_checkbox.setVisible(False)
+        print_layout.addRow("", self.assumed_matches_checkbox)
+
         print_btn = QPushButton("🖨️ Печать бегунков")
         print_btn.setStyleSheet("""
             QPushButton {
@@ -23271,7 +23282,7 @@ class MainWindow(QMainWindow):
                 leftIndent=200, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
             elements.append(Paragraph(f"{fin_title} Парный разряд. {gamer}", h2))
         else:
-            if vid_turnira == "личные":
+            if vid_turnira == "Личные":
                 h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
                     leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
                 elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
@@ -31541,24 +31552,6 @@ class MainWindow(QMainWindow):
             self.sync_schedule_stage_to_runner(self.schedule_stage_combo.currentText())
             self.on_schedule_stage_changed()
 
-
-    # def update_runner_stages(self):
-    #     """Обновление списка этапов для печати бегунков"""
-    #     self.stage_for_runner_combo.clear()
-        
-    #     if not self.current_title_id:
-    #         self.stage_for_runner_combo.addItem("Нет активного соревнования")
-    #         return
-        
-    #     stages = System.select().where((System.title_id == self.current_title_id) & (System.sex == self.current_sex)).order_by(System.id)
-        
-    #     if stages.count() == 0:
-    #         self.stage_for_runner_combo.addItem("Нет добавленных этапов")
-    #         return
-        
-    #     for stage in stages:
-    #         self.stage_for_runner_combo.addItem(stage.stage, stage.id)
-
     def on_runner_stage_changed(self, stage_name):
         """Обработчик изменения этапа для бегунков"""
         self.subgroup_for_runner_combo.clear()
@@ -31609,6 +31602,13 @@ class MainWindow(QMainWindow):
             self.subgroup_for_runner_combo.addItem("Все")
 
         self.load_schedule_matches(stage_name)
+
+        # Показ/скрытие флажка «Предполагаемые матчи»
+        if hasattr(self, "assumed_matches_checkbox"):
+            is_olympic = self._is_olympic_final_stage(stage_name)
+            self.assumed_matches_checkbox.setVisible(is_olympic)
+            if not is_olympic:
+                self.assumed_matches_checkbox.setChecked(False)
 
     def save_notes(self):
         """Сохранение заметок в базу данных"""
@@ -32086,6 +32086,37 @@ class MainWindow(QMainWindow):
                         os.system(f'open "{filename}"')
             else:
                 QMessageBox.warning(self, "Ошибка", "Не удалось создать бегунки")
+
+    def _is_olympic_final_stage(self, stage_name):
+        """True, если этап — финал по олимпийской системе."""
+        if not stage_name:
+            return False
+        s = stage_name.lower().strip()
+        if "полуфинал" in s:
+            return False
+        if "финал" not in s and "олимп" not in s:
+            return False
+
+        # Точный ответ — System.type_table
+        try:
+            sex = self.current_sex or "man"
+            for stage_obj in System.select().where(
+                (System.title_id == self.current_title_id) &
+                (System.sex.in_([sex, "mix"])) &
+                (System.stage == stage_name)
+            ):
+                if "олимп" in (stage_obj.type_table or "").lower():
+                    return True
+                # если в type_table явно круговая — не олимпийская
+                if "кругов" in (stage_obj.type_table or "").lower():
+                    return False
+        except Exception:
+            pass
+
+        # Fallback: любое «финал», кроме полуфиналов, считаем олимпийским
+        return True
+
+
 # =========== ld
     def print_full_runners_with_filters(self, stage_name, subgroup, only_unplayed=True):
         """Печать полных бегунков с учётом текущих фильтров расписания"""
@@ -32096,6 +32127,12 @@ class MainWindow(QMainWindow):
         razryad_comp = "Одиночный разряд"
         doubles_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
         group_list = ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]
+
+        include_assumed = (
+            hasattr(self, "assumed_matches_checkbox")
+            and self.assumed_matches_checkbox.isVisible()
+            and self.assumed_matches_checkbox.isChecked()
+        )
 
         try:
             # Название соревнования
@@ -32145,7 +32182,11 @@ class MainWindow(QMainWindow):
                 # =============
 
                 if not player1 and not player2:
-                    continue  # пропускаем пустые строки
+                    if not include_assumed:
+                        continue
+                    # при включённом флажке оставляем строку, если это реальный слот матча
+                    if not (tour or match or stage):
+                        continue
 
                 matches_data.append({
                     'comp_name':comp_name,
@@ -32167,24 +32208,37 @@ class MainWindow(QMainWindow):
                 return
             
             # --- NEW: отсеиваем уже сыгранные матчи ---
+            # if only_unplayed:
+            #     played_set = self._build_played_matches_set()
+            #     before = len(matches_data)
+            #     matches_data = [
+            #         m for m in matches_data
+            #         if self._match_key(m['player1'], m['player2'], m['tour'])
+            #         not in played_set
+            #     ]
             if only_unplayed:
                 played_set = self._build_played_matches_set()
+                filtered = []
+                for m in matches_data:
+                    if m['player1'] and m['player2']:
+                        if self._match_key(m['player1'], m['player2'], m['tour']) not in played_set:
+                            filtered.append(m)
+                    else:
+                        # предполагаемый / частичный матч — оставляем всегда
+                        filtered.append(m)
                 before = len(matches_data)
-                matches_data = [
-                    m for m in matches_data
-                    if self._match_key(m['player1'], m['player2'], m['tour'])
-                    not in played_set
-                ]
-                print(f"[runners] отфильтровано сыгранных: "
-                    f"{before - len(matches_data)} из {before}")
+                matches_data = filtered
+                print(f"[runners] отфильтровано сыгранных: {before - len(matches_data)} из {before}")
+                # print(f"[runners] отфильтровано сыгранных: "
+                #     f"{before - len(matches_data)} из {before}")
 
-                if not matches_data:
-                    QMessageBox.information(
-                        self, "Нет несыгранных встреч",
-                        "Все встречи по текущему фильтру уже сыграны — "
-                        "печатать нечего."
-                    )
-                    return
+                # if not matches_data:
+                #     QMessageBox.information(
+                #         self, "Нет несыгранных встреч",
+                #         "Все встречи по текущему фильтру уже сыграны — "
+                #         "печатать нечего."
+                #     )
+                #     return
                 
             # Папка для сохранения
             pdf_dir = "runners"
@@ -32198,7 +32252,37 @@ class MainWindow(QMainWindow):
 
             filename = os.path.join(pdf_dir, f"{clean_name}_full_runners.pdf")
 
-            # Преобразуем данные в формат для BegunokPDF
+            # def _safe_parse(s):
+            #     """Возвращает имя/город/рейтинг или '___' для неопределённого игрока."""
+            #     if not (s or "").strip():
+            #         return {'name': '___', 'city': '___', 'rank': '___'}
+            #     try:
+            #         return self._parse_player_for_runner_full(s)
+            #     except Exception:
+            #         return {'name': s, 'city': '___', 'rank': '___'}
+                
+            # # Преобразуем данные в формат для BegunokPDF
+            # begunki_data = []
+            # for m in matches_data:
+            #     p1 = _safe_parse(m['player1'])
+            #     p2 = _safe_parse(m['player2'])
+            #     begunki_data.append({
+            #         'comp_name': m['comp_name'],
+            #         'sredi_str': m['sredi'],
+            #         'date':      m['date'],
+            #         'time':      m['time'],
+            #         'table':     m['table'],
+            #         'match_num': m['tour'],
+            #         'stage':     m['stage'],
+            #         'runners_string': m['runners_string'],
+            #         'player1': p1['name'],
+            #         'city1':   p1['city'],
+            #         'rank1':   p1['rank'],
+            #         'player2': p2['name'],
+            #         'city2':   p2['city'],
+            #         'rank2':   p2['rank'],
+            #     })
+
             begunki_data = []
             for m in matches_data:
                 begunki_data.append({
