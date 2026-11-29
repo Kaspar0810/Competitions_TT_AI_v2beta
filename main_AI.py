@@ -19471,6 +19471,30 @@ class MainWindow(QMainWindow):
         if any(re.fullmatch(p, s, re.IGNORECASE) for p in spb_patterns):
             return "г. Санкт-Петербург"
 
+        # --- Ханты-Мансийский автономный округ — Югра ---
+        khanty_patterns = (
+            # полные формы
+            r"Ханты[- ]?Мансийский\s+автономный\s+округ\s*[-—–−]\s*Югра",
+            r"Ханты[- ]?Мансийский\s+АО\s*[-—–−]\s*Югра",
+            r"Ханты[- ]?Мансийский\s+автономный\s+округ",
+            r"Ханты[- ]?Мансийский\s+АО",
+            # краткие формы
+            r"ХМАО\s*[-—–−]\s*Югра",
+            r"ХМАО",
+            r"Югра",
+        )
+        if any(re.fullmatch(p, s, re.IGNORECASE) for p in khanty_patterns):
+            return "ХМАО - Югра"
+
+        # --- Ямало-Ненецкий автономный округ ---
+        yamalo_patterns = (
+            r"Ямало[- ]?Ненецкий\s+автономный\s+округ",
+            r"Ямало[- ]?Ненецкий\s+АО",
+            r"ЯНАО",
+        )
+        if any(re.fullmatch(p, s, re.IGNORECASE) for p in yamalo_patterns):
+            return "ЯНАО"
+
         # --- Республика X → Респ. X ---
         s = re.sub(r"^респ.\s+", "Респ. ", s, flags=re.IGNORECASE)
 
