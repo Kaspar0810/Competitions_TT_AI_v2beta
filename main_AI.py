@@ -32120,9 +32120,12 @@ class MainWindow(QMainWindow):
 
     def _is_olympic_final_stage(self, stage_name):
         """True, если этап — финал по олимпийской системе."""
+        pairs_list = ["Женские пары", "Мужские пары", "Смешанные пары" ]
         if not stage_name:
             return False
         s = stage_name.lower().strip()
+        if stage_name in pairs_list:
+            return True
         if "полуфинал" in s:
             return False
         if "финал" not in s and "олимп" not in s:
@@ -32238,15 +32241,6 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Ошибка", "Нет данных для печати бегунков (возможно, все строки скрыты фильтрами)")
                 return
             
-            # --- NEW: отсеиваем уже сыгранные матчи ---
-            # if only_unplayed:
-            #     played_set = self._build_played_matches_set()
-            #     before = len(matches_data)
-            #     matches_data = [
-            #         m for m in matches_data
-            #         if self._match_key(m['player1'], m['player2'], m['tour'])
-            #         not in played_set
-            #     ]
             if only_unplayed:
                 played_set = self._build_played_matches_set()
                 filtered = []
@@ -32259,17 +32253,6 @@ class MainWindow(QMainWindow):
                         filtered.append(m)
                 before = len(matches_data)
                 matches_data = filtered
-                print(f"[runners] отфильтровано сыгранных: {before - len(matches_data)} из {before}")
-                # print(f"[runners] отфильтровано сыгранных: "
-                #     f"{before - len(matches_data)} из {before}")
-
-                # if not matches_data:
-                #     QMessageBox.information(
-                #         self, "Нет несыгранных встреч",
-                #         "Все встречи по текущему фильтру уже сыграны — "
-                #         "печатать нечего."
-                #     )
-                #     return
                 
             # Папка для сохранения
             pdf_dir = "runners"
@@ -32282,37 +32265,6 @@ class MainWindow(QMainWindow):
             clean_name = clean_name[:50] if len(clean_name) > 50 else clean_name
 
             filename = os.path.join(pdf_dir, f"{clean_name}_full_runners.pdf")
-
-            # def _safe_parse(s):
-            #     """Возвращает имя/город/рейтинг или '___' для неопределённого игрока."""
-            #     if not (s or "").strip():
-            #         return {'name': '___', 'city': '___', 'rank': '___'}
-            #     try:
-            #         return self._parse_player_for_runner_full(s)
-            #     except Exception:
-            #         return {'name': s, 'city': '___', 'rank': '___'}
-                
-            # # Преобразуем данные в формат для BegunokPDF
-            # begunki_data = []
-            # for m in matches_data:
-            #     p1 = _safe_parse(m['player1'])
-            #     p2 = _safe_parse(m['player2'])
-            #     begunki_data.append({
-            #         'comp_name': m['comp_name'],
-            #         'sredi_str': m['sredi'],
-            #         'date':      m['date'],
-            #         'time':      m['time'],
-            #         'table':     m['table'],
-            #         'match_num': m['tour'],
-            #         'stage':     m['stage'],
-            #         'runners_string': m['runners_string'],
-            #         'player1': p1['name'],
-            #         'city1':   p1['city'],
-            #         'rank1':   p1['rank'],
-            #         'player2': p2['name'],
-            #         'city2':   p2['city'],
-            #         'rank2':   p2['rank'],
-            #     })
 
             begunki_data = []
             for m in matches_data:
@@ -32392,7 +32344,8 @@ class MainWindow(QMainWindow):
         Формат: "Фамилия Имя Отчество/Город"
         Возвращает словарь с именем, рангом и городом
         """
-        result = {'name': "X", 'rank': "", 'city': ""}
+        # result = {'name': "X", 'rank': "", 'city': ""}
+        result = {'name': "", 'rank': "", 'city': ""}
         doubles_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
 
         text_combo = self.stage_for_runner_combo.currentText()

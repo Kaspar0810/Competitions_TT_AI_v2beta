@@ -97,10 +97,10 @@ class BegunokPDF:
               • иначе — как есть (пусть переносится по пробелам).
             """
             if not text:
-                return "___"
+                return ""
             s = str(text).strip()
             if not s:
-                return "___"
+                return ""
 
             # короткое — не трогаем
             if len(s) <= 20:
