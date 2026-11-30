@@ -5923,42 +5923,106 @@ class MainWindow(QMainWindow):
         while current <= end:
             self.schedule_date_filter_combo.addItem(current.strftime("%d.%m.%Y"))
             current += timedelta(days=1)
-# ==========================================
+# ==========================================new============
+    def parse_match_numbers(self, text):
+        """'25, 38' / '5-7' / '25, 26 30-33' -> set[int] или None.
+
+        Поддерживает:
+        • числа через запятую/точку с запятой/пробел;
+        • диапазоны через '-' / '–' / '—';
+        • смешанные варианты ('25, 26 30-33').
+        Пустая строка / нет валидных чисел → None (фильтр не применяется).
+        """
+        if not text or not text.strip():
+            return None
+
+        result = set()
+        for part in re.split(r"[,;\s]+", text.strip()):
+            if not part:
+                continue
+            m = re.fullmatch(r"(\d+)\s*[-–—]\s*(\d+)", part)
+            if m:
+                a, b = int(m.group(1)), int(m.group(2))
+                if a > b:
+                    a, b = b, a
+                # защита от «5-100000»
+                if b - a > 5000:
+                    b = a + 5000
+                result.update(range(a, b + 1))
+                continue
+            if part.isdigit():
+                result.add(int(part))
+
+        return result if result else None
+
+    def _is_olympic_stage_name(self, stage_name):
+        """Олимпийская ли стадия по названию (без обращения к БД).
+
+        Исключаем круговые этапы по ключевым словам; всё, что содержит
+        «финал»/«олимп», кроме «кругов», считаем олимпийским.
+        """
+        if not stage_name:
+            return False
+        s = stage_name.lower()
+        if "кругов" in s:
+            return False
+        return "финал" in s or "олимп" in s
+
     def apply_schedule_filters(self):
-        """Применяет фильтры по дате, времени и стадии к таблице расписания"""
+        """Применяет фильтры по дате, времени, стадии, олимпийской системе
+        и номерам матчей к таблице расписания."""
         if not hasattr(self, 'schedule_table') or self.schedule_table is None:
             return
-        
-        # Проверяем наличие фильтров
+
+        # ---- Существующие фильтры ----
         date_filter = "Все даты"
         time_filter = "Все время"
         stage_filter = "Все стадии"
-        
+
         if hasattr(self, 'schedule_date_filter_combo') and self.schedule_date_filter_combo is not None:
             try:
                 date_filter = self.schedule_date_filter_combo.currentText()
             except RuntimeError:
                 self.schedule_date_filter_combo = None
-        
+
         if hasattr(self, 'schedule_time_filter_combo') and self.schedule_time_filter_combo is not None:
             try:
                 time_filter = self.schedule_time_filter_combo.currentText()
             except RuntimeError:
                 self.schedule_time_filter_combo = None
-        
+
         if hasattr(self, 'schedule_stage_filter_combo') and self.schedule_stage_filter_combo is not None:
             try:
                 stage_filter = self.schedule_stage_filter_combo.currentText()
             except RuntimeError:
                 self.schedule_stage_filter_combo = None
 
-        # ---- ОБНОВЛЯЕМ СПИСОК ДОСТУПНОГО ВРЕМЕНИ ----
+        # ---- NEW: значения новых фильтров ----
+        olympic_only = False
+        if hasattr(self, 'olympic_only_checkbox') and self.olympic_only_checkbox is not None:
+            try:
+                olympic_only = self.olympic_only_checkbox.isChecked()
+            except RuntimeError:
+                self.olympic_only_checkbox = None
+
+        allowed_match_numbers = None
+        if hasattr(self, 'match_numbers_edit') and self.match_numbers_edit is not None:
+            try:
+                allowed_match_numbers = self.parse_match_numbers(
+                    self.match_numbers_edit.text()
+                )
+            except RuntimeError:
+                self.match_numbers_edit = None
+
+        # ---- Обновляем список доступного времени ----
         self._update_available_times_for_date(date_filter)
 
+        # ---- Проход по строкам ----
         for row in range(self.schedule_table.rowCount()):
-            date_item = self.schedule_table.item(row, 4)
-            time_item = self.schedule_table.item(row, 5)
+            date_item  = self.schedule_table.item(row, 4)
+            time_item  = self.schedule_table.item(row, 5)
             stage_item = self.schedule_table.item(row, 7)
+
             show = True
 
             if date_filter != "Все даты" and date_item:
@@ -5971,7 +6035,73 @@ class MainWindow(QMainWindow):
                 if stage_item.text() != stage_filter:
                     show = False
 
+            # === NEW: только олимпийские матчи ===
+            if show and olympic_only:
+                stage_text = stage_item.text() if stage_item else ""
+                if not self._is_olympic_stage_name(stage_text):
+                    show = False
+
+            # === NEW: фильтр по номерам матчей ===
+            if show and allowed_match_numbers is not None:
+                match_item = self.schedule_table.item(row, 0)
+                match_text = (match_item.text() if match_item else "").strip()
+                try:
+                    match_num = int(match_text)
+                except (TypeError, ValueError):
+                    match_num = None
+                if match_num is None or match_num not in allowed_match_numbers:
+                    show = False
+
             self.schedule_table.setRowHidden(row, not show)
+#====================
+    # def apply_schedule_filters(self):
+    #     """Применяет фильтры по дате, времени и стадии к таблице расписания"""
+    #     if not hasattr(self, 'schedule_table') or self.schedule_table is None:
+    #         return
+        
+    #     # Проверяем наличие фильтров
+    #     date_filter = "Все даты"
+    #     time_filter = "Все время"
+    #     stage_filter = "Все стадии"
+        
+    #     if hasattr(self, 'schedule_date_filter_combo') and self.schedule_date_filter_combo is not None:
+    #         try:
+    #             date_filter = self.schedule_date_filter_combo.currentText()
+    #         except RuntimeError:
+    #             self.schedule_date_filter_combo = None
+        
+    #     if hasattr(self, 'schedule_time_filter_combo') and self.schedule_time_filter_combo is not None:
+    #         try:
+    #             time_filter = self.schedule_time_filter_combo.currentText()
+    #         except RuntimeError:
+    #             self.schedule_time_filter_combo = None
+        
+    #     if hasattr(self, 'schedule_stage_filter_combo') and self.schedule_stage_filter_combo is not None:
+    #         try:
+    #             stage_filter = self.schedule_stage_filter_combo.currentText()
+    #         except RuntimeError:
+    #             self.schedule_stage_filter_combo = None
+
+    #     # ---- ОБНОВЛЯЕМ СПИСОК ДОСТУПНОГО ВРЕМЕНИ ----
+    #     self._update_available_times_for_date(date_filter)
+
+    #     for row in range(self.schedule_table.rowCount()):
+    #         date_item = self.schedule_table.item(row, 4)
+    #         time_item = self.schedule_table.item(row, 5)
+    #         stage_item = self.schedule_table.item(row, 7)
+    #         show = True
+
+    #         if date_filter != "Все даты" and date_item:
+    #             if date_item.text() != date_filter:
+    #                 show = False
+    #         if show and time_filter != "Все время" and time_item:
+    #             if time_item.text() != time_filter:
+    #                 show = False
+    #         if show and stage_filter != "Все стадии" and stage_item:
+    #             if stage_item.text() != stage_filter:
+    #                 show = False
+
+    #         self.schedule_table.setRowHidden(row, not show)
 
     def _update_available_times_for_date(self, date_filter):
         """Обновляет список доступного времени в фильтре на основе выбранной даты"""
@@ -6140,6 +6270,32 @@ class MainWindow(QMainWindow):
         self.schedule_stage_filter_combo.currentIndexChanged.connect(self.apply_schedule_filters)
         stage_filter_layout.addWidget(self.schedule_stage_filter_combo, 1)
         self.dynamic_filters_layout.addLayout(stage_filter_layout)
+# =========== new ====
+        # ---- Только матчи олимпийской системы ----
+        self.olympic_only_checkbox = QCheckBox("Только матчи олимпийской системы")
+        self.olympic_only_checkbox.setStyleSheet("font-size: 11px; padding: 3px;")
+        self.olympic_only_checkbox.setToolTip(
+            "Оставить в расписании и в печати только встречи финалов/"
+            "полуфиналов по олимпийской системе (включая парные разряды)."
+        )
+        self.olympic_only_checkbox.stateChanged.connect(self.apply_schedule_filters)
+        self.dynamic_filters_layout.addWidget(self.olympic_only_checkbox)
+
+        # ---- Номера матчей ----
+        match_num_layout = QHBoxLayout()
+        match_num_layout.addWidget(QLabel("№ матчей:"))
+        self.match_numbers_edit = QLineEdit()
+        self.match_numbers_edit.setPlaceholderText("25, 38, 5-7, 30-33")
+        self.match_numbers_edit.setToolTip(
+            "Номера матчей: перечисление через запятую/пробел или диапазон через дефис.\n"
+            "Пример: 25, 38   или   5-7   или   25, 26 30-33\n"
+            "Пустое поле — без фильтра по номеру."
+        )
+        # self.match_numbers_edit.textChanged.connect(self.apply_schedule_filters)
+        self.match_numbers_edit.editingFinished.connect(self.apply_schedule_filters)
+        match_num_layout.addWidget(self.match_numbers_edit, 1)
+        self.dynamic_filters_layout.addLayout(match_num_layout)
+# ===================
 
         # Разделитель
         line = QFrame()
