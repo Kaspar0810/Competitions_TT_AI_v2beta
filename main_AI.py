@@ -15416,7 +15416,7 @@ class MainWindow(QMainWindow):
             if total_players <= all_posev_player:
                 self.fill_choice_table()
                 self.get_or_create_x_player()
-                # Добавляем вкладку Результаты после жеребьевки, если её нет
+                # Добавляем вкладку Система после жеребьевки, если её нет
                 tab_enabled = title.tab_enabled if title.tab_enabled else "Титул"                
                 if "Система" not in tab_enabled:
                     tab_enabled += " Система"
@@ -15437,6 +15437,13 @@ class MainWindow(QMainWindow):
                 if reply == QMessageBox.Yes:
                     
                     self.perform_drawing()
+
+        # Добавляем вкладку Система после жеребьевки, если её нет
+        tab_enabled = title.tab_enabled if title.tab_enabled else "Титул"                
+        if "Система" not in tab_enabled:
+            tab_enabled += " Система"
+            title.tab_enabled = tab_enabled
+            title.save()
 
     def _ask_create_superfinal(self):
         """
