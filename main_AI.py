@@ -370,7 +370,6 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            # query = Players_double.select().where(Players_double.title_id == self.current_title_id)
             query = (Players_double.select().where(
              (Players_double.title_id == self.current_title_id) &
              # исключаем служебную запись X (создаётся для неполных сеток)
@@ -2088,14 +2087,14 @@ class MainWindow(QMainWindow):
             return None
         
         # Ищем по полному совпадению с городом
-        player = Player.get_or_none(Player.fio_city == name_text)
+        player = Player.get_or_none((Player.fio_city == name_text) & (Player.title_id == self.current_title_id))
         if player:
             return player
         
         # Ищем по ФИО без города
         if ' (' in name_text:
             name_only = name_text.split(' (')[0]
-            player = Player.get_or_none(Player.fio == name_only)
+            player = Player.get_or_none((Player.fio == name_only) & (Player.title_id == self.current_title_id))
             if player:
                 return player
         
@@ -2294,32 +2293,32 @@ class MainWindow(QMainWindow):
         else:
             double_vid = "mix"
     # ... создание пары (double_vid = vid_filter)
-        # Проверяем, не существует ли уже такая пара
-        existing = Players_double.get_or_none(
-            (Players_double.title_id == self.current_title_id) &
-            (Players_double.player_1 == player1.fio) &
-            (Players_double.player_2 == player2.fio)
-        )
-        if existing:
-            QMessageBox.warning(self, "Ошибка", f"Пара {player1.fio} - {player2.fio} уже существует")
-            return
+        # # Проверяем, не существует ли уже такая пара
+        # existing = Players_double.get_or_none(
+        #     (Players_double.title_id == self.current_title_id) &
+        #     (Players_double.player_1 == player1.fio) &
+        #     (Players_double.player_2 == player2.fio)
+        # )
+        # if existing:
+        #     QMessageBox.warning(self, "Ошибка", f"Пара {player1.fio} - {player2.fio} уже существует")
+        #     return
 
-         # Проверяем, не состоит ли игрок 1 уже в какой-либо паре
-        existing1 = Players_double.get_or_none(
-            (Players_double.title_id == self.current_title_id) &
-            ((Players_double.player_1 == player1.fio) | (Players_double.player_2 == player1.fio))
-        )
-        if existing1:
-            QMessageBox.warning(self, "Ошибка", f"Игрок {player1.fio} уже состоит в паре")
-            return
+        #  # Проверяем, не состоит ли игрок 1 уже в какой-либо паре
+        # existing1 = Players_double.get_or_none(
+        #     (Players_double.title_id == self.current_title_id) &
+        #     ((Players_double.player_1 == player1.fio) | (Players_double.player_2 == player1.fio))
+        # )
+        # if existing1:
+        #     QMessageBox.warning(self, "Ошибка", f"Игрок {player1.fio} уже состоит в паре")
+        #     return
     
-        existing2 = Players_double.get_or_none(
-            (Players_double.title_id == self.current_title_id) &
-            ((Players_double.player_1 == player2.fio) | (Players_double.player_2 == player2.fio))
-        )
-        if existing2:
-            QMessageBox.warning(self, "Ошибка", f"Игрок {player2.fio} уже состоит в паре")
-            return
+        # existing2 = Players_double.get_or_none(
+        #     (Players_double.title_id == self.current_title_id) &
+        #     ((Players_double.player_1 == player2.fio) | (Players_double.player_2 == player2.fio))
+        # )
+        # if existing2:
+        #     QMessageBox.warning(self, "Ошибка", f"Игрок {player2.fio} уже состоит в паре")
+        #     return
         
         # Получаем регионы и рейтинги
         region1 = player1.region or ""
@@ -2520,6 +2519,7 @@ class MainWindow(QMainWindow):
                 if hasattr(self, 'double_vid_combo') else "мужские"
             )
             vid = vid_map.get(vid_text, "man")
+            # vid = vid_map.get(vid_text, "mix")
 
             stages = System.select().where(
                 (System.title_id == self.current_title_id) &
@@ -2541,7 +2541,7 @@ class MainWindow(QMainWindow):
                 results = Result.select().where(
                     (Result.title_id == self.current_title_id) &
                     (Result.system_id == stage.id)
-                ).order_by(Result.round, Result.tours)
+                ).order_by(Result.tours)
 
                 for res in results:
                     # --- фильтр по стадии сетки ---
@@ -3513,16 +3513,17 @@ class MainWindow(QMainWindow):
             return
         
         # Определяем пол для фильтрации
-        sex = self.current_sex if self.current_sex else "man"
+        # sex = self.current_sex if self.current_sex else "man"
+        vid = self.double_vid_combo.currentText()
         
         # Удаляем старые записи для этого соревнования и пола
         Choice_double_player.delete().where(
             (Choice_double_player.title_id == self.current_title_id) &
-            (Choice_double_player.vid_para == sex)
+            (Choice_double_player.vid_para == vid)
         ).execute()
         
-        # Получаем пары из Players_double с учётом вида пары
-        vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
+        # # Получаем пары из Players_double с учётом вида пары
+        # vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
         
         query = (Players_double
          .select()
@@ -3534,12 +3535,15 @@ class MainWindow(QMainWindow):
 
         if vid == "мужские":
             stage_pairs = "Мужские пары"
+            sex = 'man'
             query = query.where(Players_double.double_vid == "man")
         elif vid == "женские":
             stage_pairs = "Женские пары"
+            sex = 'woman'
             query = query.where(Players_double.double_vid == "woman")
         elif vid == "смешанные":
             stage_pairs = "Смешанные пары"
+            sex = 'mix'
             query = query.where(Players_double.double_vid == "mix")
 
         
@@ -21249,7 +21253,11 @@ class MainWindow(QMainWindow):
         is_pairs = stage in pairs_list
   
         if stage in pairs_list:
-            player = Players_double.select().where(Players_double.title_id == self.current_title_id)
+            sex = self.vid_double_game()
+            player = Players_double.select().where(
+                (Players_double.title_id == self.current_title_id)
+                & (Players_double == sex)
+            )
         else:  
             player = Player.select().where((Player.title_id == self.current_title_id) & (Player.sex == self.current_sex))
     # ==== словарь или список номер встреч за места
@@ -24896,7 +24904,7 @@ class MainWindow(QMainWindow):
 
         strok = 69
         for i in range(0, strok):
-            column_count[12] = i  # нумерация 10 столбца для удобного просмотра таблицы
+            # column_count[12] = i  # нумерация 10 столбца для удобного просмотра таблицы
             list_tmp = column_count.copy()
             data.append(list_tmp)
         # ========= нумерация встреч сетки ==========
@@ -24978,8 +24986,8 @@ class MainWindow(QMainWindow):
             # центрирование номеров встреч
             fn = ('ALIGN', (i, 0), (i, strok), 'CENTER')
             style.append(fn)
-        fn = ('INNERGRID', (0, 0), (-1, -1), 0.01, colors.grey)  # временное отображение сетки
-        style.append(fn)
+        # fn = ('INNERGRID', (0, 0), (-1, -1), 0.01, colors.grey)  # временное отображение сетки
+        # style.append(fn)
         ts = style   # стиль таблицы (список оформления строк и шрифта)
         for b in style_color:
             ts.append(b)
@@ -25334,7 +25342,8 @@ class MainWindow(QMainWindow):
 
         table = "setka_64"
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
-        sex = "M" if self.current_sex == "man" else "W"
+        sex = self.vid_double_game()
+        # .sex = "M" if self.current_sex == "man" else "W"
 
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
@@ -25354,7 +25363,7 @@ class MainWindow(QMainWindow):
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
             (System.stage == fin) &
-            (System.sex == self.current_sex)
+            (System.sex == sex)
         ).get()
         max_pl = finals.max_player
         # ===== Проверяем, разыгрывается ли 3-е место =====
@@ -25362,7 +25371,7 @@ class MainWindow(QMainWindow):
         try:
             system_obj = System.get_or_none(
                 (System.title_id == self.current_title_id) &
-                (System.sex == self.current_sex) &
+                (System.sex == sex) &
                 (System.stage == fin)
             )
             if system_obj and (system_obj.no_game or "").strip() == "3":
@@ -36357,6 +36366,7 @@ class MainWindow(QMainWindow):
             if not place:
                 continue
             place = int(place)
+            # place = 2
             if place < 1 or place > mesta_exit:
                 continue
 
@@ -36456,9 +36466,9 @@ class MainWindow(QMainWindow):
         # ---------- Стили ----------
         styles = getSampleStyleSheet()
         if compact:
-            cell_font, name_font, region_font, place_font, header_font = 6.5, 6.5, 5.5, 6.5, 6.5
+            cell_font, name_font, region_font, place_font, header_font = 8.5, 8.5, 7.5, 8.5, 8.5
         else:
-            cell_font, name_font, region_font, place_font, header_font = 8, 8.5, 6.5, 8, 8
+            cell_font, name_font, region_font, place_font, header_font = 10, 10.5, 8.5, 10, 10
 
         title_style = ParagraphStyle("T", parent=styles["Heading1"], alignment=TA_CENTER,
                                     fontName="DejaVuSerif-Bold",
@@ -37599,14 +37609,14 @@ class PlanDialog(QDialog):
         rnd = res.round or ""
         stage_net = res.stage_net or ""
         if stage_net:
-            return f"{prefix}{ng}: встреча {tours} ({stage_net})"
+            return f"{prefix}{ng}: вст.{tours}({stage_net})"
         if "групп" in ng.lower():
             import re
             m = re.search(r'\d+', ng)
             gr = m.group() if m else "?"
             extra = f" ({rnd}-й тур)" if rnd else ""
             return f"{prefix}Гр.{gr}: {tours}{extra}"
-        return f"{prefix}{ng}: встреча {tours}"
+        return f"{prefix}{ng}: вст.{tours}"
 
     def format_match_text(self, res):
         import re
@@ -37632,7 +37642,7 @@ class PlanDialog(QDialog):
                 parts.append(f"{rnd}-й тур")
             return f"Гр.{gr} {sex_label}\n{' / '.join(p for p in parts if p)}"
         else:
-            return f"{ng} {sex_label}\nВстреча {tours}"
+            return f"{ng} {sex_label}\nВст.{tours}"
 
     # ------------------------------------------------------------------ Время
     def on_add_time(self):
