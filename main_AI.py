@@ -160,7 +160,7 @@ class MainWindow(QMainWindow):
         # Текущее соревнование
         self.current_title_id = None
         self.current_sex = None
-        
+        self.current_double_vid = "man"    # man / woman / mix — для пар
         # Загрузка моделей
         self.players_model = PlayersTableModel()
         self.teams_model = TeamsTableModel()
@@ -377,12 +377,12 @@ class MainWindow(QMainWindow):
                 ))
             # Фильтр по виду пары
             if hasattr(self, 'double_vid_combo'):
-                vid = self.double_vid_combo.currentText()
-                if vid == "мужские":
+                vid = self.get_current_double_vid()
+                if vid == "man":
                     query = query.where(Players_double.double_vid == "man")
-                elif vid == "женские":
+                elif vid == "woman":
                     query = query.where(Players_double.double_vid == "woman")
-                elif vid == "смешанные":
+                elif vid == "mix":
                     query = query.where(Players_double.double_vid == "mix")
             
             query = query.order_by(Players_double.r_sum.desc())
@@ -2173,8 +2173,8 @@ class MainWindow(QMainWindow):
         if not self.current_title_id:
             return
 
-        vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
-
+        # vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
+        vid = self.get_current_double_vid() 
         # Базовый запрос: все игроки соревнования, кроме "X"
         base_query = Player.select().where(
             (Player.title_id == self.current_title_id) &
@@ -2269,7 +2269,8 @@ class MainWindow(QMainWindow):
             return
 
         # Получаем выбранный вид пары
-        vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
+        # vid = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
+        vid = self.get_current_double_vid()
 
         sex1 = player1.sex if player1.sex else "man"
         sex2 = player2.sex if player2.sex else "man"
@@ -2293,32 +2294,37 @@ class MainWindow(QMainWindow):
         else:
             double_vid = "mix"
     # ... создание пары (double_vid = vid_filter)
-        # # Проверяем, не существует ли уже такая пара
-        # existing = Players_double.get_or_none(
-        #     (Players_double.title_id == self.current_title_id) &
-        #     (Players_double.player_1 == player1.fio) &
-        #     (Players_double.player_2 == player2.fio)
-        # )
-        # if existing:
-        #     QMessageBox.warning(self, "Ошибка", f"Пара {player1.fio} - {player2.fio} уже существует")
-        #     return
+        # Проверяем, не существует ли уже такая пара
+        players_double = Players_double.get_or_none(
+            (Players_double.title_id == self.current_title_id) &
+            (Players_double.double_vid == double_vid)
+            )
+        
+        existing = players_double.get_or_none(
+            (Players_double.title_id == self.current_title_id) &
+            (Players_double.player_1 == player1.fio) &
+            (Players_double.player_2 == player2.fio)
+        )
+        if existing:
+            QMessageBox.warning(self, "Ошибка", f"Пара {player1.fio} - {player2.fio} уже существует")
+            return
 
-        #  # Проверяем, не состоит ли игрок 1 уже в какой-либо паре
-        # existing1 = Players_double.get_or_none(
-        #     (Players_double.title_id == self.current_title_id) &
-        #     ((Players_double.player_1 == player1.fio) | (Players_double.player_2 == player1.fio))
-        # )
-        # if existing1:
-        #     QMessageBox.warning(self, "Ошибка", f"Игрок {player1.fio} уже состоит в паре")
-        #     return
+         # Проверяем, не состоит ли игрок 1 уже в какой-либо паре
+        existing1 = players_double.get_or_none(
+            (Players_double.title_id == self.current_title_id) &
+            ((Players_double.player_1 == player1.fio) | (Players_double.player_2 == player1.fio))
+        )
+        if existing1:
+            QMessageBox.warning(self, "Ошибка", f"Игрок {player1.fio} уже состоит в паре")
+            return
     
-        # existing2 = Players_double.get_or_none(
-        #     (Players_double.title_id == self.current_title_id) &
-        #     ((Players_double.player_1 == player2.fio) | (Players_double.player_2 == player2.fio))
-        # )
-        # if existing2:
-        #     QMessageBox.warning(self, "Ошибка", f"Игрок {player2.fio} уже состоит в паре")
-        #     return
+        existing2 = players_double.get_or_none(
+            (Players_double.title_id == self.current_title_id) &
+            ((Players_double.player_1 == player2.fio) | (Players_double.player_2 == player2.fio))
+        )
+        if existing2:
+            QMessageBox.warning(self, "Ошибка", f"Игрок {player2.fio} уже состоит в паре")
+            return
         
         # Получаем регионы и рейтинги
         region1 = player1.region or ""
@@ -2479,15 +2485,35 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
 
+    # def on_double_vid_changed(self):
+    #     """Обработка смены вида пары"""
+    #     self.update_double_player_completers()
+    #     if hasattr(self, 'doubles_mode'):
+    #         if self.doubles_mode == "list":
+    #             self.load_doubles_for_title()
+    #         else:
+    #             self.load_doubles_results()
+    #     # Очистка полей ввода
+    #     if hasattr(self, 'player1_edit'):
+    #         self.player1_edit.clear()
+    #     if hasattr(self, 'player2_edit'):
+    #         self.player2_edit.clear()
+    #     if hasattr(self, 'double_region_edit'):
+    #         self.double_region_edit.clear()
+
+    #     QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
+
     def on_double_vid_changed(self):
-        """Обработка смены вида пары"""
+        # 🔽 синхронизируем атрибут
+        self.current_double_vid = self.get_current_double_vid()
+
         self.update_double_player_completers()
         if hasattr(self, 'doubles_mode'):
             if self.doubles_mode == "list":
                 self.load_doubles_for_title()
             else:
                 self.load_doubles_results()
-        # Очистка полей ввода
+
         if hasattr(self, 'player1_edit'):
             self.player1_edit.clear()
         if hasattr(self, 'player2_edit'):
@@ -2496,7 +2522,24 @@ class MainWindow(QMainWindow):
             self.double_region_edit.clear()
 
         QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
+# ===== смена current_sex для пар
+    def get_current_double_vid(self) -> str:
+        """Вид пары по комбобоксу: man / woman / mix."""
+        vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
+        if hasattr(self, 'double_vid_combo'):
+            return vid_map.get(self.double_vid_combo.currentText(), "man")
+        return getattr(self, 'current_double_vid', "man")
 
+    def get_active_sex(self) -> str:
+        """
+        Пол/вид для текущего контекста:
+        • вкладка «Пары» (index 3)  → man / woman / mix
+        • любая другая вкладка      → man / woman
+        """
+        if hasattr(self, 'tab_widget') and self.tab_widget.currentIndex() == 3:
+            return self.get_current_double_vid()
+        return self.current_sex
+# =================
     def load_doubles_matches_for_results(self):
         """Загрузка пар для выбора в результатах"""
         self.doubles_match_combo.clear()
@@ -2513,14 +2556,13 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
-            vid_text = (
-                self.double_vid_combo.currentText()
-                if hasattr(self, 'double_vid_combo') else "мужские"
-            )
-            vid = vid_map.get(vid_text, "man")
-            # vid = vid_map.get(vid_text, "mix")
-
+            # vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
+            # vid_text = (
+            #     self.double_vid_combo.currentText()
+            #     if hasattr(self, 'double_vid_combo') else "мужские"
+            # )
+            # vid = vid_map.get(vid_text, "man")
+            vid = self.get_current_double_vid() 
             stages = System.select().where(
                 (System.title_id == self.current_title_id) &
                 (System.sex == vid) &
@@ -2638,13 +2680,19 @@ class MainWindow(QMainWindow):
         self.doubles_stage_filter_combo.addItem("Все стадии")
 
         try:
-            vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
-            vid_text = (
-                self.double_vid_combo.currentText()
-                if hasattr(self, 'double_vid_combo') else "мужские"
+            # vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
+            # vid_text = (
+            #     self.double_vid_combo.currentText()
+            #     if hasattr(self, 'double_vid_combo') else "мужские"
+            # )
+            # vid = vid_map.get(vid_text, "man")
+            vid = self.get_current_double_vid()          # ← вместо vid_map.get(...)
+            results = Result.select().where(
+                (Result.title_id == self.current_title_id) &
+                (Result.sex == vid) &
+                (Result.stage_net.is_null(False)) &
+                (Result.stage_net != "")
             )
-            vid = vid_map.get(vid_text, "man")
-
             # Собираем stage_net из всех Result для этого вида
             stages = set()
             results = Result.select().where(
@@ -8397,7 +8445,6 @@ class MainWindow(QMainWindow):
 
             # Показываем список соревнований на вкладке Дополнительно
             self.right_panel.setVisible(True)
-
         elif index == 2:  # Команды
             self.table_container.setCurrentWidget(self.teams_table_view)
             self.table_header.setText("🏆 Список команд")
@@ -8414,9 +8461,8 @@ class MainWindow(QMainWindow):
 
             # отображение заголовка и информации в QListWidget
             self.change_label_ListWidget(index)
-
         elif index == 3:  # Пары
-
+            self.current_double_vid = self.get_current_double_vid()
             # Восстанавливаем режим
             if hasattr(self, 'doubles_mode') and self.doubles_mode == "results":
                 self.doubles_forms_stack.setCurrentIndex(1)
@@ -8449,7 +8495,6 @@ class MainWindow(QMainWindow):
 
             # синхронизировать чекбокс «3-е место не разыгрывается» с System.no_game
             QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
-
         elif index == 6:  # Рейтинг
             self.table_header.setText("⭐ Рейтинг участников")
             self.filters_widget.setVisible(False)  
@@ -10697,7 +10742,8 @@ class MainWindow(QMainWindow):
 
         # ---- Список пар ----
         list_pairs_action = QAction("🤝 Список пар", self)
-        list_pairs_action.triggered.connect(self.export_doubles_list_to_pdf)
+        list_pairs_action.triggered.connect(self.print_pairs_dialog)
+        # list_pairs_action.triggered.connect(self.export_doubles_list_to_pdf)
         print_menu.addAction(list_pairs_action)
 
         print_menu.addSeparator() 
@@ -19995,21 +20041,49 @@ class MainWindow(QMainWindow):
             traceback.print_exc()
             QMessageBox.critical(self, "Ошибка", f"Не удалось создать PDF: {str(e)}")
 
-    def export_doubles_list_to_pdf(self):
-        """Экспорт списка пар в PDF (сортировка по убыванию общего рейтинга)"""
+    def print_pairs_dialog(self):
+        """Печать списка пар с выбором вида."""
         if not self.current_title_id:
             QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование")
             return
 
+        items = ["Мужские пары", "Женские пары", "Смешанные пары", "Все виды"]
+        current_vid = self.get_current_double_vid()
+        current_idx = {"man": 0, "woman": 1, "mix": 2}.get(current_vid, 0)
+
+        choice, ok = QInputDialog.getItem(
+            self,
+            "Печать списка пар",
+            "Какой вид пар печатать?",
+            items,
+            current_idx,
+            False,  # editable = False
+        )
+        if not ok:
+            return
+
+        vid_map = {
+            "Мужские пары":     "man",
+            "Женские пары":     "woman",
+            "Смешанные пары":   "mix",
+            "Все виды":         None,   # None = без фильтра
+        }
+        vid_filter = vid_map[choice]
+
+        # Вызываем существующий метод печати с фильтром
+        self.export_doubles_list_to_pdf(vid_filter=vid_filter)
+#============
+    def export_doubles_list_to_pdf(self, vid_filter=None):
+        """Экспорт списка пар в PDF (сортировка по убыванию общего рейтинга)"""
+        """vid_filter: None | 'man' | 'woman' | 'mix'."""                      
+        if not self.current_title_id:
+            QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование")
+            return
         try:
             from reportlab.platypus import Table
 
-            # Определяем вид пары из комбобокса
-            vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
             sex_mark_map = {"man": "M", "woman": "W", "mix": "Mix"}
-            vid_text = self.double_vid_combo.currentText() if hasattr(self, 'double_vid_combo') else "мужские"
-            vid = vid_map.get(vid_text, "man")
-            sex_mark = sex_mark_map.get(vid, "M")
+            sex_mark = sex_mark_map.get(vid_filter, "M")
 
             # Папка для PDF
             pdf_dir = "table_pdf"
@@ -20025,10 +20099,12 @@ class MainWindow(QMainWindow):
             filename = os.path.join(pdf_dir, f"{clean_name}_{sex_mark}_pairs_list.pdf")
 
             # Получаем пары из Players_double
-            query = Players_double.select().where(
-                (Players_double.title_id == self.current_title_id) &
-                (Players_double.double_vid == vid)
-            ).order_by(Players_double.r_sum.desc())
+            if vid_filter:
+                query = Players_double.select().where(
+                    (Players_double.title_id == self.current_title_id) &
+                    (Players_double.double_vid == vid_filter) &
+                    (Players_double.player_1 != 'X')
+                ).order_by(Players_double.r_sum.desc())
 
             if query.count() == 0:
                 QMessageBox.warning(self, "Ошибка", "Нет пар для экспорта")
@@ -20046,22 +20122,14 @@ class MainWindow(QMainWindow):
             elements = []
 
             # Заголовок
-            sex_label = {"man": "Мужские пары", "woman": "Женские пары", "mix": "Смешанные пары"}[vid]
+            sex_label = {"man": "Мужские пары", "woman": "Женские пары", "mix": "Смешанные пары"}[vid_filter]
             elements.append(Paragraph(f"Список пар — {sex_label}", title_style))
             elements.append(Paragraph(f"Соревнование: {title.name}", title_style))
             elements.append(Spacer(1, 0.5*cm))
 
             # Формируем таблицу
-            # headers = ["№", "Пара", "Регион", "Рейтинг"]
             headers = ["№", "Игрок_1", "Регион", "R", "Игрок_2", "Регион", "R", "Регион пары", "R сумма"]
-            # table_data.insert(0, headers)
             table_data = [headers]
-
-            # for idx, double in enumerate(query, 1):
-            #     pair_name = double.para_shot or f"{double.player_1} / {double.player_2}"
-            #     region = double.region_main or ""
-            #     rank = double.r_sum or 0
-            #     table_data.append([str(idx), pair_name, region, str(rank)])
 
             for idx, double in enumerate(query, 1):
                 txt = double.para_shot
@@ -20075,21 +20143,13 @@ class MainWindow(QMainWindow):
                 reg_main = double.region_main
                 r_sum = double.r_sum
                 table_data.append([str(idx), pl_1, reg_1, str(r_1), pl_2, reg_2, str(r_2), reg_main, r_sum])
-                # pair_name = double.para_shot or f"{double.player_1} / {double.player_2}"
-                # region = double.region_main or ""
-                # rank = double.r_sum or 0
-                # table_data.append([str(idx), pair_name, region, str(rank)])
-
-            # # Ширина колонок
-            # col_widths = [1.2*cm, 8.5*cm, 7.0*cm, 2.0*cm]
+              
             # Ширина колонок
             col_widths = [1.0*cm, 2.5*cm, 2.5*cm, 0.8*cm, 2.5*cm, 2.5*cm, 0.8*cm, 4.5*cm, 1.5*cm]
             rH = 0.45*cm
 
             # Создаем таблицу
             table = Table(table_data, colWidths=col_widths, rowHeights=[rH] * (query.count() + 1), repeatRows=1)
-            # table._argW = col_widths
-            # table._argH = row_heights
             table.setStyle(TableStyle([
                 ('FONTNAME', (0, 0), (-1, -1), 'DejaVuSerif'),
                 ('FONTSIZE', (0, 0), (-1, -1), 6),
@@ -21322,7 +21382,7 @@ class MainWindow(QMainWindow):
                         data[row_win + 1][col_win] = score
                         data[row_los][col_los + 1] = los
                 return tds
-# ========= вариант AI
+# ==== обновленный вариант для пар
     def write_in_setka(self, data, stage, first_mesto, table, posev_data):
         """
         Заполняет олимпийскую сетку данными из таблицы Result.
@@ -21331,56 +21391,56 @@ class MainWindow(QMainWindow):
                     > 0 — номер матча,
                     < 0 — ячейка, куда идёт проигравший матча N.
         stage       : этап соревнования (для фильтра Result).
-        first_mesto : начальное место в финале (если нужен — используйте при фильтрации).
+        first_mesto : начальное место в финале.
         table       : вид олимпийской сетки.
-        posev_data  : dict {id_игрока: ФИО} с жеребьёвки.
-
-        Возвращает изменённый data (in-place).
+        posev_data  : dict {id: info} с жеребьёвки. info: {name, name_city, player_id}.
         """
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
-       
         is_pairs = stage in pairs_list
-  
-        if stage in pairs_list:
-            sex = self.vid_double_game()
-            player = Players_double.select().where(
-                (Players_double.title_id == self.current_title_id)
-                & (Players_double == sex)
-            )
-        else:  
-            player = Player.select().where((Player.title_id == self.current_title_id) & (Player.sex == self.current_sex))
-    # ==== словарь или список номер встреч за места
-        place_list = self.number_match_net_for_place(table) 
 
-        # Определяем no_game и полуфиналы для сетки
+        # ─── FIX #6: единый «пол» для запросов ───
+        # пары  → man / woman / mix
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
+
+        # ─── FIX #1: убираем неиспользуемый/падающий запрос Players_double ───
+        # player = Players_double.select().where(...) — удалён (переменная нигде не используется)
+
+        # ==== словарь номеров встреч за места ====
+        place_list = self.number_match_net_for_place(table)
+
+        # ─── FIX #2: System ищем по правильному sex ───
         no_game = ""
+        system_obj = None
         try:
             system_obj = System.get_or_none(
                 (System.title_id == self.current_title_id) &
-                (System.sex == self.current_sex) &
+                (System.sex == sex) &                # ✅ man/woman/mix
                 (System.stage == stage)
             )
             if system_obj:
                 no_game = (system_obj.no_game or "").strip()
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"write_in_setka: System lookup: {e}")
 
+        # ─── Полуфиналы для сетки ───
         semifinal_matches = []
         if no_game == "3":
-            if table in ("setka_64"):
+            if table == "setka_64":
                 semifinal_matches = [61, 62]
             elif table in ("setka_32", "setka_32_full", "setka_32_2"):
                 semifinal_matches = [29, 30]
             elif table in ("setka_16", "setka_16_full", "setka_16_2"):
                 semifinal_matches = [13, 14]
             elif table in ("setka_8", "setka_8_full", "setka_8_2"):
-                semifinal_matches = [5, 6] 
-    # ---------- 0. Заполняем нулевой столбец игроками первого посева ----------
+                semifinal_matches = [5, 6]
+
+        # ---------- 0. Заполняем нулевой столбец ─---------
         def _split_fio_city(name_city):
-            """
-            'ИВАНОВ Иван Иванович/Москва' → 'ИВАНОВ Иван Иванович\\nМосква'
-            Если '/' нет — просто ФИО.
-            """
+            """'ИВАНОВ И.И./Москва' → 'ИВАНОВ И.И.\\nМосква'."""
             if not name_city:
                 return ""
             s = str(name_city).strip()
@@ -21402,28 +21462,24 @@ class MainWindow(QMainWindow):
                     ind += 1
             else:
                 ind += 1
-        # ind = 0
-        # for row in data:
-        #     if not row:
-        #         continue
-        #     pos = row[0]
-        #     if pos != "":
-        #         if int(pos) in posev_data:
-        #             info = posev_data[int(pos)]
-        #             if stage in pairs_list:
-        #                 fio_city =  info.get("name_city")
-        #                 fio_city = fio_city.replace("/", "\n")
-        #                 data[ind][1] = fio_city                 
-        #             else:    
-        #                 data[ind][1] = info.get("name_city")
-        #             ind += 1
-        #     else:
-        #         ind += 1
+
         # ---------- 1. Загружаем результаты ----------
-        query = Result.select().where((Result.title_id == self.current_title_id) & (Result.sex == self.current_sex)) 
-        if stage is not None:
+        # ─── FIX #3 + FIX #4: правильный sex и правильный фильтр по этапу ───
+        query = Result.select().where(
+            (Result.title_id == self.current_title_id) &
+            (Result.sex == sex)                       # ✅ man/woman/mix
+        )
+
+        if is_pairs:
+            # для пар группируем по System, а не по number_group
+            if system_obj:
+                query = query.where(Result.system_id == system_obj.id)
+            elif stage is not None:
+                # fallback, если System не найден
+                query = query.where(Result.number_group == stage)
+        elif stage is not None:
             query = query.where(Result.number_group == stage)
-    
+
         results_by_match = {r.tours: r for r in query}
 
         # ---------- 2. Индексируем ячейки с отрицательными числами ----------
@@ -21437,7 +21493,7 @@ class MainWindow(QMainWindow):
                 if n < 0:
                     loser_cells.setdefault(n, []).append((row_idx, col_idx))
 
-        # ---------- 3. Основной проход по номерам матчей ----------
+        # ---------- 3. Основной проход ----------
         for row_idx, row in enumerate(data):
             for col_idx, cell in enumerate(row):
                 if col_idx == 0:
@@ -21447,12 +21503,13 @@ class MainWindow(QMainWindow):
                 except (TypeError, ValueError):
                     continue
                 if match_num <= 0:
-                    continue  # это не номер матча
+                    continue
 
                 result = results_by_match.get(str(match_num))
 
-                if result.winner is None:
-                    continue  # матч ещё не сыгран
+                # ─── FIX #5: result может быть None ───
+                if result is None or result.winner is None:
+                    continue
 
                 winner_name, loser_name, score_str = self._parse_result(result, posev_data)
 
@@ -21467,10 +21524,11 @@ class MainWindow(QMainWindow):
                         data[row_idx][col_idx + 1] = winner_name
                     elif table == "setka_64" and match_num == 62:
                         data[61][9] = winner_name
-                        data[row_idx][col_idx + 1] = winner_name    
+                        data[row_idx][col_idx + 1] = winner_name
                     else:
                         data[row_idx][col_idx + 1] = winner_name
-                # 3.2. Счёт — под победителем (следующая строка, тот же столбец)
+
+                # 3.2. Счёт — под победителем
                 if (row_idx + 1 < len(data)
                         and col_idx + 1 < len(data[row_idx + 1])):
                     if table == "setka_32_2" and match_num == 60:
@@ -21481,42 +21539,20 @@ class MainWindow(QMainWindow):
                         data[row_idx + 1][col_idx + 1] = score_str
 
                 # ---- переопределение координат проигравших полуфиналов ----
-                # при no_game == "3" проигравшие полуфиналов идут СРАЗУ на место 3-го
-                # (не в матч 32), поэтому задаём им отдельные ячейки.
-                # ВАЖНО: не перезаписываем loser_cells целиком, а добавляем координаты.
                 if no_game == "3" and match_num in semifinal_matches:
-                    if table in ("setka_64"):
-                        # в 64-сетке проигравшие 61/62 → строки 124 и 62, столбец 10
-                        semifinal_target = {
-                            61: (124, 10),
-                            62: (128, 10),
-                        }
-                        # pass
+                    if table in ("setka_64",):
+                        semifinal_target = {61: (124, 10), 62: (128, 10)}
                     elif table in ("setka_32", "setka_32_full"):
-                        # в 32-сетке проигравшие 29/30 → строки 60 и 62, столбец 9
-                        semifinal_target = {
-                            29: (17, 8),
-                            30: (49, 8),
-                        }
+                        semifinal_target = {29: (17, 8), 30: (49, 8)}
                     elif table in ("setka_16", "setka_16_full"):
-                        # 16-сетка: строки и столбцы надо проверить по вашей разметке
-                        # предполагаю: победитель пишется в col_idx+1,
-                        # значит проигравший в ту же строку, тот же столбец
-                        semifinal_target = {
-                            13: (29, 8),
-                            14: (31, 8),
-                        }
+                        semifinal_target = {13: (29, 8), 14: (31, 8)}
                     elif table in ("setka_8", "setka_8_full"):
-                        semifinal_target = {
-                            5: (14, 6),
-                            6: (16, 6),
-                        }
+                        semifinal_target = {5: (14, 6), 6: (16, 6)}
                     else:
                         semifinal_target = {}
 
                     if match_num in semifinal_target:
                         r, c = semifinal_target[match_num]
-                        # переопределяем только для ЭТОГО матча, остальные не трогаем
                         loser_cells[-match_num] = [(r, c)]
 
                 for l_row, l_col in loser_cells.get(-match_num, []):
@@ -21528,22 +21564,20 @@ class MainWindow(QMainWindow):
                         else:
                             data[l_row][l_col + 1] = loser_name
 
-                # если встреча за место, то записывает DB ====
+                # если встреча за место — пишем в БД
                 if match_num in place_list:
                     players = [winner_name, loser_name]
-                    result = self.build_place_matches(first_mesto, place_list)
-                    result_match = result[match_num]
+                    result_map = self.build_place_matches(first_mesto, place_list)
+                    result_match = result_map[match_num]
                     k = 0
                     for name in players:
                         if not name or name == "X":
                             k += 1
                             continue
 
-                        # ищем player_id по posev_data
                         player_id = None
                         for info in posev_data.values():
-                            if info.get("name") == name \
-                                    or info.get("name_city") == name:
+                            if info.get("name") == name or info.get("name_city") == name:
                                 player_id = info.get("player_id")
                                 break
                         if not player_id:
@@ -21554,7 +21588,6 @@ class MainWindow(QMainWindow):
 
                         if is_pairs:
                             # ---------- ПАРЫ ----------
-                            # 1. Choice_double_player.mesto_final
                             try:
                                 cdp = Choice_double_player.get_or_none(
                                     (Choice_double_player.title_id == self.current_title_id) &
@@ -21566,11 +21599,8 @@ class MainWindow(QMainWindow):
                             except Exception as e:
                                 print(f"write_in_setka: Choice_double_player: {e}")
 
-                            # 2. Players_double.mesto
                             try:
-                                pair = Players_double.get_or_none(
-                                    Players_double.id == player_id
-                                )
+                                pair = Players_double.get_or_none(Players_double.id == player_id)
                                 if pair:
                                     pair.mesto = place
                                     pair.save()
@@ -21598,17 +21628,17 @@ class MainWindow(QMainWindow):
                                 print(f"write_in_setka: Player: {e}")
 
                         k += 1
-                # ---- 3-е место для проигравших полуфиналов (no_game == "3") ----        
+
+                # ---- 3-е место для проигравших полуфиналов (no_game == "3") ----
                 if no_game == "3" and match_num in semifinal_matches and loser_name:
                     player_id = next(
                         (info["player_id"] for info in posev_data.values()
-                         if info.get("name") == loser_name
-                         or info.get("name_city") == loser_name),
+                        if info.get("name") == loser_name
+                        or info.get("name_city") == loser_name),
                         None
                     )
                     if player_id:
                         if is_pairs:
-                            # ---------- ПАРЫ ----------
                             try:
                                 cdp = Choice_double_player.get_or_none(
                                     (Choice_double_player.title_id == self.current_title_id) &
@@ -21621,16 +21651,13 @@ class MainWindow(QMainWindow):
                                 print(f"write_in_setka: 3rd place Choice_double_player: {e}")
 
                             try:
-                                pair = Players_double.get_or_none(
-                                    Players_double.id == player_id
-                                )
+                                pair = Players_double.get_or_none(Players_double.id == player_id)
                                 if pair:
                                     pair.mesto = 3
                                     pair.save()
                             except Exception as e:
                                 print(f"write_in_setka: 3rd place Players_double: {e}")
                         else:
-                            # ---------- ЛИЧНЫЕ ----------
                             try:
                                 choice = Choice.get_or_none(
                                     (Choice.title_id == self.current_title_id) &
@@ -21649,30 +21676,320 @@ class MainWindow(QMainWindow):
                                     pl.save()
                             except Exception as e:
                                 print(f"write_in_setka: 3rd place Player: {e}")
-        #         # ---- 3-е место для проигравших полуфиналов (no_game == "3") ----
-        #         if no_game == "3" and match_num in semifinal_matches and loser_name:
-        #             player_id = next(
-        #                 (info["player_id"] for info in posev_data.values()
-        #                  if info.get("name") == loser_name
-        #                  or info.get("name_city") == loser_name),
-        #                 None
-        #             )
-        #             if player_id:
-        #                 try:
-        #                     choice = Choice.get_or_none(
-        #                         (Choice.title_id == self.current_title_id) &
-        #                         (Choice.player_choice == player_id)
-        #                     )
-        #                     if choice:
-        #                         choice.mesto_final = 3
-        #                         choice.save()
-        #                     player_obj = Player.get_or_none(Player.id == player_id)
-        #                     if player_obj:
-        #                         player_obj.mesto = 3
-        #                         player_obj.save()
-        #                 except Exception as e:
-        #                     print(f"write_in_setka: 3rd place: {e}")
+
         return data
+# ========= вариант AI рабочий old
+    # def write_in_setka(self, data, stage, first_mesto, table, posev_data):
+    #     """
+    #     Заполняет олимпийскую сетку данными из таблицы Result.
+
+    #     data        : список списков (сама сетка).
+    #                 > 0 — номер матча,
+    #                 < 0 — ячейка, куда идёт проигравший матча N.
+    #     stage       : этап соревнования (для фильтра Result).
+    #     first_mesto : начальное место в финале (если нужен — используйте при фильтрации).
+    #     table       : вид олимпийской сетки.
+    #     posev_data  : dict {id_игрока: ФИО} с жеребьёвки.
+
+    #     Возвращает изменённый data (in-place).
+    #     """
+    #     pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+       
+    #     is_pairs = stage in pairs_list
+  
+    #     if stage in pairs_list:
+    #         sex = self.vid_double_game()
+    #         player = Players_double.select().where(
+    #             (Players_double.title_id == self.current_title_id)
+    #             & (Players_double == sex)
+    #         )
+    #     else:  
+    #         player = Player.select().where((Player.title_id == self.current_title_id) & (Player.sex == self.current_sex))
+    # # ==== словарь или список номер встреч за места
+    #     place_list = self.number_match_net_for_place(table) 
+
+    #     # Определяем no_game и полуфиналы для сетки
+    #     no_game = ""
+    #     try:
+    #         system_obj = System.get_or_none(
+    #             (System.title_id == self.current_title_id) &
+    #             (System.sex == self.current_sex) &
+    #             (System.stage == stage)
+    #         )
+    #         if system_obj:
+    #             no_game = (system_obj.no_game or "").strip()
+    #     except Exception:
+    #         pass
+
+    #     semifinal_matches = []
+    #     if no_game == "3":
+    #         if table in ("setka_64"):
+    #             semifinal_matches = [61, 62]
+    #         elif table in ("setka_32", "setka_32_full", "setka_32_2"):
+    #             semifinal_matches = [29, 30]
+    #         elif table in ("setka_16", "setka_16_full", "setka_16_2"):
+    #             semifinal_matches = [13, 14]
+    #         elif table in ("setka_8", "setka_8_full", "setka_8_2"):
+    #             semifinal_matches = [5, 6] 
+    # # ---------- 0. Заполняем нулевой столбец игроками первого посева ----------
+    #     def _split_fio_city(name_city):
+    #         """
+    #         'ИВАНОВ Иван Иванович/Москва' → 'ИВАНОВ Иван Иванович\\nМосква'
+    #         Если '/' нет — просто ФИО.
+    #         """
+    #         if not name_city:
+    #             return ""
+    #         s = str(name_city).strip()
+    #         if "/" in s:
+    #             fio, city = s.split("/", 1)
+    #             return f"{fio.strip()}\n{city.strip()}"
+    #         return s
+
+    #     ind = 0
+    #     for row in data:
+    #         if not row:
+    #             continue
+    #         pos = row[0]
+    #         if pos != "":
+    #             if int(pos) in posev_data:
+    #                 info = posev_data[int(pos)]
+    #                 name_city = info.get("name_city") or ""
+    #                 data[ind][1] = _split_fio_city(name_city)
+    #                 ind += 1
+    #         else:
+    #             ind += 1
+    #     # ---------- 1. Загружаем результаты ----------
+    #     query = Result.select().where((Result.title_id == self.current_title_id) & (Result.sex == self.current_sex)) 
+    #     if stage is not None:
+    #         query = query.where(Result.number_group == stage)
+    
+    #     results_by_match = {r.tours: r for r in query}
+
+    #     # ---------- 2. Индексируем ячейки с отрицательными числами ----------
+    #     loser_cells = {}
+    #     for row_idx, row in enumerate(data):
+    #         for col_idx, cell in enumerate(row):
+    #             try:
+    #                 n = int(cell)
+    #             except (TypeError, ValueError):
+    #                 continue
+    #             if n < 0:
+    #                 loser_cells.setdefault(n, []).append((row_idx, col_idx))
+
+    #     # ---------- 3. Основной проход по номерам матчей ----------
+    #     for row_idx, row in enumerate(data):
+    #         for col_idx, cell in enumerate(row):
+    #             if col_idx == 0:
+    #                 continue
+    #             try:
+    #                 match_num = int(cell)
+    #             except (TypeError, ValueError):
+    #                 continue
+    #             if match_num <= 0:
+    #                 continue  # это не номер матча
+
+    #             result = results_by_match.get(str(match_num))
+
+    #             if result.winner is None:
+    #                 continue  # матч ещё не сыгран
+
+    #             winner_name, loser_name, score_str = self._parse_result(result, posev_data)
+
+    #             # 3.1. Победитель — в ту же строку, столбец + 1
+    #             if col_idx + 1 < len(row):
+    #                 if table == "setka_32_2" and match_num == 60:
+    #                     data[row_idx][col_idx - 1] = winner_name
+    #                 elif table == "setka_16_2" and match_num == 28:
+    #                     data[row_idx][col_idx - 1] = winner_name
+    #                 elif table == "setka_64" and match_num == 61:
+    #                     data[59][9] = winner_name
+    #                     data[row_idx][col_idx + 1] = winner_name
+    #                 elif table == "setka_64" and match_num == 62:
+    #                     data[61][9] = winner_name
+    #                     data[row_idx][col_idx + 1] = winner_name    
+    #                 else:
+    #                     data[row_idx][col_idx + 1] = winner_name
+    #             # 3.2. Счёт — под победителем (следующая строка, тот же столбец)
+    #             if (row_idx + 1 < len(data)
+    #                     and col_idx + 1 < len(data[row_idx + 1])):
+    #                 if table == "setka_32_2" and match_num == 60:
+    #                     data[row_idx + 1][col_idx - 1] = score_str
+    #                 elif table == "setka_16_2" and match_num == 28:
+    #                     data[row_idx + 1][col_idx - 1] = score_str
+    #                 else:
+    #                     data[row_idx + 1][col_idx + 1] = score_str
+
+    #             # ---- переопределение координат проигравших полуфиналов ----
+    #             # при no_game == "3" проигравшие полуфиналов идут СРАЗУ на место 3-го
+    #             # (не в матч 32), поэтому задаём им отдельные ячейки.
+    #             # ВАЖНО: не перезаписываем loser_cells целиком, а добавляем координаты.
+    #             if no_game == "3" and match_num in semifinal_matches:
+    #                 if table in ("setka_64"):
+    #                     # в 64-сетке проигравшие 61/62 → строки 124 и 62, столбец 10
+    #                     semifinal_target = {
+    #                         61: (124, 10),
+    #                         62: (128, 10),
+    #                     }
+    #                     # pass
+    #                 elif table in ("setka_32", "setka_32_full"):
+    #                     # в 32-сетке проигравшие 29/30 → строки 60 и 62, столбец 9
+    #                     semifinal_target = {
+    #                         29: (17, 8),
+    #                         30: (49, 8),
+    #                     }
+    #                 elif table in ("setka_16", "setka_16_full"):
+    #                     # 16-сетка: строки и столбцы надо проверить по вашей разметке
+    #                     # предполагаю: победитель пишется в col_idx+1,
+    #                     # значит проигравший в ту же строку, тот же столбец
+    #                     semifinal_target = {
+    #                         13: (29, 8),
+    #                         14: (31, 8),
+    #                     }
+    #                 elif table in ("setka_8", "setka_8_full"):
+    #                     semifinal_target = {
+    #                         5: (14, 6),
+    #                         6: (16, 6),
+    #                     }
+    #                 else:
+    #                     semifinal_target = {}
+
+    #                 if match_num in semifinal_target:
+    #                     r, c = semifinal_target[match_num]
+    #                     # переопределяем только для ЭТОГО матча, остальные не трогаем
+    #                     loser_cells[-match_num] = [(r, c)]
+
+    #             for l_row, l_col in loser_cells.get(-match_num, []):
+    #                 if l_col + 1 < len(data[l_row]):
+    #                     if table == "setka_32_2" and match_num == 60:
+    #                         data[l_row][l_col - 1] = loser_name
+    #                     elif table == "setka_16_2" and match_num == 28:
+    #                         data[l_row][l_col - 1] = loser_name
+    #                     else:
+    #                         data[l_row][l_col + 1] = loser_name
+
+    #             # если встреча за место, то записывает DB ====
+    #             if match_num in place_list:
+    #                 players = [winner_name, loser_name]
+    #                 result = self.build_place_matches(first_mesto, place_list)
+    #                 result_match = result[match_num]
+    #                 k = 0
+    #                 for name in players:
+    #                     if not name or name == "X":
+    #                         k += 1
+    #                         continue
+
+    #                     # ищем player_id по posev_data
+    #                     player_id = None
+    #                     for info in posev_data.values():
+    #                         if info.get("name") == name \
+    #                                 or info.get("name_city") == name:
+    #                             player_id = info.get("player_id")
+    #                             break
+    #                     if not player_id:
+    #                         k += 1
+    #                         continue
+
+    #                     place = result_match[k]
+
+    #                     if is_pairs:
+    #                         # ---------- ПАРЫ ----------
+    #                         # 1. Choice_double_player.mesto_final
+    #                         try:
+    #                             cdp = Choice_double_player.get_or_none(
+    #                                 (Choice_double_player.title_id == self.current_title_id) &
+    #                                 (Choice_double_player.player_double_id == player_id)
+    #                             )
+    #                             if cdp:
+    #                                 cdp.mesto_final = place
+    #                                 cdp.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: Choice_double_player: {e}")
+
+    #                         # 2. Players_double.mesto
+    #                         try:
+    #                             pair = Players_double.get_or_none(
+    #                                 Players_double.id == player_id
+    #                             )
+    #                             if pair:
+    #                                 pair.mesto = place
+    #                                 pair.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: Players_double: {e}")
+    #                     else:
+    #                         # ---------- ЛИЧНЫЕ ----------
+    #                         try:
+    #                             choice = Choice.get_or_none(
+    #                                 (Choice.title_id == self.current_title_id) &
+    #                                 (Choice.player_choice_id == player_id)
+    #                             )
+    #                             if choice:
+    #                                 choice.mesto_final = place
+    #                                 choice.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: Choice: {e}")
+
+    #                         try:
+    #                             pl = Player.get_or_none(Player.id == player_id)
+    #                             if pl:
+    #                                 pl.mesto = place
+    #                                 pl.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: Player: {e}")
+
+    #                     k += 1
+    #             # ---- 3-е место для проигравших полуфиналов (no_game == "3") ----        
+    #             if no_game == "3" and match_num in semifinal_matches and loser_name:
+    #                 player_id = next(
+    #                     (info["player_id"] for info in posev_data.values()
+    #                      if info.get("name") == loser_name
+    #                      or info.get("name_city") == loser_name),
+    #                     None
+    #                 )
+    #                 if player_id:
+    #                     if is_pairs:
+    #                         # ---------- ПАРЫ ----------
+    #                         try:
+    #                             cdp = Choice_double_player.get_or_none(
+    #                                 (Choice_double_player.title_id == self.current_title_id) &
+    #                                 (Choice_double_player.player_double_id == player_id)
+    #                             )
+    #                             if cdp:
+    #                                 cdp.mesto_final = 3
+    #                                 cdp.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: 3rd place Choice_double_player: {e}")
+
+    #                         try:
+    #                             pair = Players_double.get_or_none(
+    #                                 Players_double.id == player_id
+    #                             )
+    #                             if pair:
+    #                                 pair.mesto = 3
+    #                                 pair.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: 3rd place Players_double: {e}")
+    #                     else:
+    #                         # ---------- ЛИЧНЫЕ ----------
+    #                         try:
+    #                             choice = Choice.get_or_none(
+    #                                 (Choice.title_id == self.current_title_id) &
+    #                                 (Choice.player_choice_id == player_id)
+    #                             )
+    #                             if choice:
+    #                                 choice.mesto_final = 3
+    #                                 choice.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: 3rd place Choice: {e}")
+
+    #                         try:
+    #                             pl = Player.get_or_none(Player.id == player_id)
+    #                             if pl:
+    #                                 pl.mesto = 3
+    #                                 pl.save()
+    #                         except Exception as e:
+    #                             print(f"write_in_setka: 3rd place Player: {e}")
+
+    #     return data
 
 
 # ===== вариант увеличения фамилий на сетках
