@@ -3428,9 +3428,98 @@ class MainWindow(QMainWindow):
         reset_btn.clicked.connect(self.reset_doubles_filters)
         df_layout.addWidget(reset_btn)
 
+        # ===== НОВОЕ: выбор вида пар =====
+        vid_group = QGroupBox("Вид пар")
+        vid_group.setStyleSheet("""
+            QGroupBox {
+                font-weight: bold;
+                font-size: 11px;
+                border: 1px solid #4CAF50;
+                border-radius: 6px;
+                margin-top: 8px;
+            }
+            QGroupBox::title {
+                color: #4CAF50;
+                subcontrol-origin: margin;
+                left: 8px;
+                padding: 0 5px;
+            }
+        """)
+        vid_layout = QVBoxLayout(vid_group)
+        vid_layout.setContentsMargins(8, 12, 8, 8)
+
+        self.double_vid_combo = QComboBox()
+        self.double_vid_combo.addItems(["мужские", "женские", "смешанные"])
+        self.double_vid_combo.setStyleSheet("""
+            QComboBox {
+                font-size: 12px;
+                padding: 4px 8px;
+                border: 1px solid #ccc;
+                border-radius: 4px;
+                background-color: white;
+            }
+            QComboBox:hover { border: 1px solid #4CAF50; }
+            QComboBox::drop-down { width: 24px; }
+            QComboBox QAbstractItemView { font-size: 12px; padding: 4px; }
+        """)
+
+        # ▼ Устанавливаем вид по полу активного соревнования
+        gender = self.get_competition_gender()
+        idx = self._gender_to_vid_index(gender)
+        if idx is not None:
+            self.double_vid_combo.setCurrentIndex(idx)
+
+        self.double_vid_combo.currentIndexChanged.connect(self.on_double_vid_changed)
+        vid_layout.addWidget(self.double_vid_combo)
+
+        self.dynamic_filters_layout.addWidget(vid_group)
+        # ==================================
+        # ▼ после сборки — принудительно применяем фильтр
+        self.on_double_vid_changed()
+
         # По умолчанию — скрыты (показываются только в режиме «Результаты»)
         self.doubles_filters_widget.setVisible(False)
         self.dynamic_filters_layout.addWidget(self.doubles_filters_widget)
+
+
+#============== new после смены места комбобокс вида пар
+    def get_competition_gender(self):
+        """
+        Возвращает пол активного соревнования в нижнем регистре:
+        'мужской' / 'женский' / 'смешанный' (или None, если не найден).
+        Настраивается под вашу модель данных (см. варианты ниже).
+        """
+        # 1) Прямой атрибут
+        for attr in ("competition_gender", "active_competition_gender",
+                    "current_gender", "gender"):
+            val = getattr(self, attr, None)
+            if val:
+                return str(val).lower()
+
+        # 2) Словарь соревнования
+        for attr in ("current_competition", "active_competition",
+                    "competition_data", "current_competition_data"):
+            comp = getattr(self, attr, None)
+            if isinstance(comp, dict):
+                for key in ("пол", "gender", "Пол", "Gender", "sex"):
+                    if comp.get(key):
+                        return str(comp[key]).lower()
+
+        return None
+
+    def _gender_to_vid_index(self, gender):
+        """'мужской'/'женский'/'смешанный' → индекс в комбобоксе ['мужские','женские','смешанные']."""
+        if not gender:
+            return None
+        g = str(gender).lower()
+        if "муж" in g:
+            return 0
+        if "жен" in g:
+            return 1
+        if "смеш" in g or "микст" in g or "mixed" in g:
+            return 2
+        return None
+# ===============
 
     def left_panel_system_tab(self):
         """отображение левой панели вкладки система"""
@@ -4710,33 +4799,33 @@ class MainWindow(QMainWindow):
         self.double_region_edit.setReadOnly(True)
         row2.addWidget(self.double_region_edit)
 
-        # ---- Комбобокс выбора вида пары ----
-        row2.addWidget(QLabel("Вид:"))
-        self.double_vid_combo = QComboBox()
-        self.double_vid_combo.addItems(["мужские", "женские", "смешанные"])
-        self.double_vid_combo.setMinimumWidth(180)          # Минимальная ширина
-        self.double_vid_combo.setMinimumHeight(25)          # Высота
-        self.double_vid_combo.setStyleSheet("""
-            QComboBox {
-                font-size: 12px;
-                padding: 4px 8px;
-                border: 1px solid #ccc;
-                border-radius: 4px;
-                background-color: white;
-            }
-            QComboBox:hover {
-                border: 1px solid #4CAF50;
-            }
-            QComboBox::drop-down {
-                width: 24px;
-            }
-            QComboBox QAbstractItemView {
-                font-size: 12px;
-                padding: 4px;
-            }
-        """)
-        self.double_vid_combo.currentIndexChanged.connect(self.on_double_vid_changed)
-        row2.addWidget(self.double_vid_combo)
+        # # ---- Комбобокс выбора вида пары ----
+        # row2.addWidget(QLabel("Вид:"))
+        # self.double_vid_combo = QComboBox()
+        # self.double_vid_combo.addItems(["мужские", "женские", "смешанные"])
+        # self.double_vid_combo.setMinimumWidth(180)          # Минимальная ширина
+        # self.double_vid_combo.setMinimumHeight(25)          # Высота
+        # self.double_vid_combo.setStyleSheet("""
+        #     QComboBox {
+        #         font-size: 12px;
+        #         padding: 4px 8px;
+        #         border: 1px solid #ccc;
+        #         border-radius: 4px;
+        #         background-color: white;
+        #     }
+        #     QComboBox:hover {
+        #         border: 1px solid #4CAF50;
+        #     }
+        #     QComboBox::drop-down {
+        #         width: 24px;
+        #     }
+        #     QComboBox QAbstractItemView {
+        #         font-size: 12px;
+        #         padding: 4px;
+        #     }
+        # """)
+        # self.double_vid_combo.currentIndexChanged.connect(self.on_double_vid_changed)
+        # row2.addWidget(self.double_vid_combo)
 
         form_main_layout.addLayout(row2)
 
