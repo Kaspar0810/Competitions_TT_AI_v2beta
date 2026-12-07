@@ -2326,7 +2326,7 @@ class MainWindow(QMainWindow):
             self.player2_completer.setModel(model2)
 
         # Обновляем placeholder-текст для наглядности
-        if vid == "смешанные":
+        if vid == "mix":
             if hasattr(self, 'player1_edit'):
                 self.player1_edit.setPlaceholderText("Мужчина (ФИО)")
             if hasattr(self, 'player2_edit'):
@@ -2370,23 +2370,17 @@ class MainWindow(QMainWindow):
         sex2 = player2.sex if player2.sex else "man"
 
         # Проверка соответствия виду пары
-        if vid == "мужские" and (sex1 != "man" or sex2 != "man"):
+        if vid == "man" and (sex1 != "man" or sex2 != "man"):
             QMessageBox.warning(self, "Ошибка", "Для мужской пары оба игрока должны быть мужчинами")
             return
-        if vid == "женские" and (sex1 != "woman" or sex2 != "woman"):
+        if vid == "woman" and (sex1 != "woman" or sex2 != "woman"):
             QMessageBox.warning(self, "Ошибка", "Для женской пары оба игрока должны быть женщинами")
             return
-        if vid == "смешанные" and sex1 == sex2:
+        if vid == "mix" and sex1 == sex2:
             QMessageBox.warning(self, "Ошибка", "Для смешанной пары игроки должны быть разных полов")
             return
 
-        # double_vid для записи в БД: man / woman / mix
-        if vid == "мужские":
-            double_vid = "man"
-        elif vid == "женские":
-            double_vid = "woman"
-        else:
-            double_vid = "mix"
+        double_vid = vid
     # ... создание пары (double_vid = vid_filter)
         # Проверяем, не существует ли уже такая пара
         players_double = Players_double.get_or_none(
