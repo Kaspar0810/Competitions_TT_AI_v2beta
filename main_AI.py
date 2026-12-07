@@ -411,6 +411,13 @@ class MainWindow(QMainWindow):
             self.doubles_table_view.setModel(self.double_players_model)
             self.doubles_table_view.setColumnHidden(0, True)
 
+            # Переприменить поиск, если в поле что-то введено
+            if (hasattr(self, 'doubles_player_search_edit')
+                    and self.doubles_player_search_edit.text().strip()):
+                self.on_doubles_player_search_changed(
+                    self.doubles_player_search_edit.text()
+                )
+
         except Exception as e:
             print(f"Ошибка загрузки пар: {e}")
             self.double_players_model.setData([])
@@ -638,7 +645,94 @@ class MainWindow(QMainWindow):
         self.seeding_info_label = QLabel("🎯 Посев игроков: 0 из 0 (0 осталось)")
         self.seeding_info_label.setStyleSheet("font-size: 11px; padding: 5px; background-color: #e0e0e0; border-radius: 3px;")
         left_layout.addWidget(self.seeding_info_label)
+# # поиск парного игрока
+#         # ═════ Поиск игрока в парах (вкладка «Пары» → режим «Список») ═════
+#         self.doubles_search_widget = QGroupBox("🔍 Поиск игрока в парах")
+#         self.doubles_search_widget.setStyleSheet("""
+#             QGroupBox {
+#                 font-weight: bold;
+#                 font-size: 12px;
+#                 border: 1px solid #4CAF50;
+#                 border-radius: 5px;
+#                 margin-top: 8px;
+#                 padding-top: 8px;
+#             }
+#             QGroupBox::title {
+#                 color: #4CAF50;
+#                 subcontrol-origin: margin;
+#                 left: 10px;
+#                 padding: 0 5px;
+#             }
+#         """)
+#         _dbl_search_layout = QVBoxLayout(self.doubles_search_widget)
+#         _dbl_search_layout.setSpacing(6)
+#         _dbl_search_layout.setContentsMargins(8, 12, 8, 8)
 
+#         self.doubles_player_search_edit = QLineEdit()
+#         self.doubles_player_search_edit.setPlaceholderText("ФИО игрока или регион...")
+#         self.doubles_player_search_edit.setClearButtonEnabled(True)
+#         self.doubles_player_search_edit.setStyleSheet("""
+#             QLineEdit {
+#                 padding: 6px 8px;
+#                 font-size: 12px;
+#                 border: 1px solid #ccc;
+#                 border-radius: 4px;
+#                 background: white;
+#             }
+#             QLineEdit:focus { border: 1px solid #4CAF50; }
+#         """)
+#         self.doubles_player_search_edit.textChanged.connect(
+#             self.on_doubles_player_search_changed
+#         )
+#         self.doubles_player_search_edit.returnPressed.connect(
+#             self.scroll_to_first_doubles_match
+#         )
+#         _dbl_search_layout.addWidget(self.doubles_player_search_edit)
+
+#         # Строка «Найдено: N  •  K из N»
+#         self.doubles_search_info_label = QLabel("")
+#         self.doubles_search_info_label.setStyleSheet(
+#             "font-size: 11px; color: #666; padding: 2px;"
+#         )
+#         self.doubles_search_info_label.setWordWrap(True)
+#         _dbl_search_layout.addWidget(self.doubles_search_info_label)
+
+#         # Кнопки навигации по найденным
+#         _nav_layout = QHBoxLayout()
+#         _nav_layout.setSpacing(4)
+
+#         self.dbl_search_prev_btn = QPushButton("◀")
+#         self.dbl_search_prev_btn.setToolTip("Предыдущий найденный")
+#         self.dbl_search_prev_btn.setMaximumWidth(35)
+#         self.dbl_search_prev_btn.setEnabled(False)
+#         self.dbl_search_prev_btn.clicked.connect(
+#             lambda: self.navigate_doubles_search(-1)
+#         )
+#         _nav_layout.addWidget(self.dbl_search_prev_btn)
+
+#         self.dbl_search_next_btn = QPushButton("▶")
+#         self.dbl_search_next_btn.setToolTip("Следующий найденный")
+#         self.dbl_search_next_btn.setMaximumWidth(35)
+#         self.dbl_search_next_btn.setEnabled(False)
+#         self.dbl_search_next_btn.clicked.connect(
+#             lambda: self.navigate_doubles_search(1)
+#         )
+#         _nav_layout.addWidget(self.dbl_search_next_btn)
+
+#         _clear_btn = QPushButton("✕ Очистить")
+#         _clear_btn.clicked.connect(self.clear_doubles_player_search)
+#         _nav_layout.addWidget(_clear_btn, 1)
+
+#         _dbl_search_layout.addLayout(_nav_layout)
+
+#         # По умолчанию скрыт — покажется через update_doubles_search_visibility()
+#         self.doubles_search_widget.setVisible(False)
+#         left_layout.addWidget(self.doubles_search_widget)
+
+#         # Состояние поиска
+#         self._doubles_search_matches: List[int] = []
+#         self._doubles_search_cursor: int = 0
+# ==============
         # Разделитель
         line2 = QFrame()
         line2.setFrameShape(QFrame.HLine)
@@ -2182,7 +2276,7 @@ class MainWindow(QMainWindow):
         )
 
         # Формируем списки для каждого поля
-        if vid == "смешанные":
+        if vid == "mix":
             # Для смешанных: игрок 1 — мужчины, игрок 2 — женщины
             men_query = base_query.where(Player.sex == "man")
             women_query = base_query.where(Player.sex == "woman")
@@ -2207,9 +2301,9 @@ class MainWindow(QMainWindow):
             model2 = QStringListModel(women_list)
         else:
             # Для мужских или женских: оба поля получают одинаковый список
-            if vid == "мужские":
+            if vid == "man":
                 query = base_query.where(Player.sex == "man")
-            elif vid == "женские":
+            elif vid == "woman":
                 query = base_query.where(Player.sex == "woman")
             else:
                 query = base_query
@@ -2483,6 +2577,7 @@ class MainWindow(QMainWindow):
             self.refresh_doubles_stage_filter()
             self.load_doubles_results()
 
+        self.update_doubles_search_visibility()          # ← НОВОЕ
         QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
 
     # def on_double_vid_changed(self):
@@ -2521,7 +2616,115 @@ class MainWindow(QMainWindow):
         if hasattr(self, 'double_region_edit'):
             self.double_region_edit.clear()
 
+        # При смене вида пар сбрасываем поиск — он был для другого набора пар
+        if hasattr(self, 'doubles_player_search_edit'):
+            self.doubles_player_search_edit.clear()
         QTimer.singleShot(0, self._sync_no_third_place_pairs_cb)
+
+    def on_doubles_player_search_changed(self, text: str):
+        """Поиск игрока в списке пар с подсветкой найденных строк."""
+        if not hasattr(self, 'double_players_model') or not self.current_title_id:
+            return
+
+        model = self.doubles_table_view.model()
+        search_text = (text or "").strip().lower()
+
+        if not search_text or not model:
+            self.double_players_model.set_highlight_rows([])
+            self._doubles_search_matches = []
+            self._doubles_search_cursor = 0
+            self.doubles_search_info_label.setText("")
+            self.dbl_search_prev_btn.setEnabled(False)
+            self.dbl_search_next_btn.setEnabled(False)
+            return
+
+        matches: List[int] = []
+        for row in range(model.rowCount()):
+            try:
+                # Колонки модели (согласовано с highlight_player_duplicates):
+                #   col 2 = player_1,  col 4 = player_2,  col 7 = region_main
+                p1 = (model.data(model.index(row, 2)) or "").lower()
+                p2 = (model.data(model.index(row, 4)) or "").lower()
+                region = (model.data(model.index(row, 7)) or "").lower()
+            except Exception:
+                continue
+
+            if (search_text in p1
+                    or search_text in p2
+                    or search_text in region):
+                matches.append(row)
+
+        self._doubles_search_matches = matches
+        self._doubles_search_cursor = 0
+        self.double_players_model.set_highlight_rows(matches)
+
+        if matches:
+            self._scroll_to_doubles_match(0)
+            multiple = len(matches) > 1
+            self.dbl_search_prev_btn.setEnabled(multiple)
+            self.dbl_search_next_btn.setEnabled(multiple)
+        else:
+            self.doubles_search_info_label.setText("❌ Не найдено")
+            self.dbl_search_prev_btn.setEnabled(False)
+            self.dbl_search_next_btn.setEnabled(False)
+
+    def scroll_to_first_doubles_match(self):
+        """Enter в поле поиска → переход к первому совпадению."""
+        if self._doubles_search_matches:
+            self._doubles_search_cursor = 0
+            self._scroll_to_doubles_match(0)
+
+    def navigate_doubles_search(self, delta: int):
+        """Переход к следующему/предыдущему найденному игроку (по кругу)."""
+        if not self._doubles_search_matches:
+            return
+        n = len(self._doubles_search_matches)
+        self._doubles_search_cursor = (self._doubles_search_cursor + delta) % n
+        self._scroll_to_doubles_match(self._doubles_search_cursor)
+
+    def _scroll_to_doubles_match(self, idx: int):
+        """Прокрутка к найденной строке + выделение + обновление счётчика."""
+        if not (0 <= idx < len(self._doubles_search_matches)):
+            return
+        row = self._doubles_search_matches[idx]
+        model = self.doubles_table_view.model()
+        if not model:
+            return
+        model_idx = model.index(row, 0)
+        self.doubles_table_view.scrollTo(
+            model_idx, QAbstractItemView.PositionAtCenter
+        )
+        self.doubles_table_view.selectRow(row)
+        self.doubles_search_info_label.setText(
+            f"🔎 Найдено: {len(self._doubles_search_matches)}  "
+            f"•  {idx + 1} из {len(self._doubles_search_matches)}"
+        )
+
+    def clear_doubles_player_search(self):
+        """Полная очистка поиска и подсветки."""
+        if hasattr(self, 'doubles_player_search_edit'):
+            self.doubles_player_search_edit.clear()   # вызовет on_..._changed("")
+        self._doubles_search_matches = []
+        self._doubles_search_cursor = 0
+        if hasattr(self, 'double_players_model'):
+            self.double_players_model.set_highlight_rows([])
+
+    def update_doubles_search_visibility(self):
+        """Показать виджет поиска только на вкладке «Пары» в режиме «Список»."""
+        if not hasattr(self, 'doubles_search_widget'):
+            return
+        try:
+            is_pairs_tab = (self.tab_widget.currentIndex() == 3)
+        except Exception:
+            is_pairs_tab = False
+        is_list_mode = (getattr(self, 'doubles_mode', 'list') == 'list')
+        self.doubles_search_widget.setVisible(is_pairs_tab and is_list_mode)
+
+        # Если уходим с вкладки / переключаемся в результаты — сбрасываем подсветку,
+        # чтобы она не «прилипла» к таблице результатов пар.
+        if not (is_pairs_tab and is_list_mode):
+            if hasattr(self, 'double_players_model'):
+                self.double_players_model.set_highlight_rows([])
 # ===== смена current_sex для пар
     def get_current_double_vid(self) -> str:
         """Вид пары по комбобоксу: man / woman / mix."""
@@ -3304,7 +3507,7 @@ class MainWindow(QMainWindow):
                 }
             """)
 
-    def left_panel_double_tab(self):
+    def _left_panel_double_tab(self):
         """Смена списков и результатов по выбору радиокнопок"""
         # ---- Кнопки управления (вверху левой панели) ----
         # Горизонтальный ряд для "Сформировать" и "Удалить пару"
@@ -3515,7 +3718,7 @@ class MainWindow(QMainWindow):
         vid_layout.addWidget(self.double_vid_combo)
 
         self.dynamic_filters_layout.addWidget(vid_group)
-        # ==================================
+
         # ▼ после сборки — принудительно применяем фильтр
         self.on_double_vid_changed()
 
@@ -3523,7 +3726,502 @@ class MainWindow(QMainWindow):
         self.doubles_filters_widget.setVisible(False)
         self.dynamic_filters_layout.addWidget(self.doubles_filters_widget)
 
+    def left_panel_double_tab(self):
+        """Смена списков и результатов по выбору радиокнопок"""
+        # ---- Кнопки управления (вверху левой панели) ----
+        btn_row1 = QVBoxLayout()
+        btn_row1.setSpacing(10)
 
+        generate_btn = QPushButton("🎲 Сформировать")
+        generate_btn.setMinimumHeight(35)
+        generate_btn.setStyleSheet(self.get_button_style())
+        generate_btn.clicked.connect(self.generate_pairs)
+        btn_row1.addWidget(generate_btn)
+
+        delete_btn = QPushButton("🗑️ Удалить пару")
+        delete_btn.setMinimumHeight(40)
+        delete_btn.setStyleSheet(self.get_button_style())
+        delete_btn.clicked.connect(self.delete_double_pair)
+        btn_row1.addWidget(delete_btn)
+
+        self.dynamic_filters_layout.addLayout(btn_row1)
+
+        # Горизонтальный ряд для "Очистить форму" и "По рейтингу"
+        btn_row2 = QHBoxLayout()
+        btn_row2.setSpacing(10)
+
+        clear_btn = QPushButton("🧹 Очистить форму")
+        clear_btn.setMinimumHeight(40)
+        clear_btn.setStyleSheet(self.get_button_style())
+        clear_btn.clicked.connect(self.clear_doubles_form)
+        btn_row2.addWidget(clear_btn)
+
+        posev_btn = QPushButton("📊 Посев")
+        posev_btn.setMinimumHeight(40)
+        posev_btn.setStyleSheet(self.get_button_style())
+        posev_btn.clicked.connect(self.seeding_pairs)
+        btn_row2.addWidget(posev_btn)
+
+        self.dynamic_filters_layout.addLayout(btn_row2)
+
+        # ---- Разделитель 1 ----
+        line1 = QFrame()
+        line1.setFrameShape(QFrame.HLine)
+        line1.setFrameShadow(QFrame.Sunken)
+        line1.setStyleSheet("background-color: #ccc; max-height: 1px; margin: 10px 0;")
+        self.dynamic_filters_layout.addWidget(line1)
+
+        # ---- Радиокнопки переключения режимов ----
+        self.doubles_mode_group = QButtonGroup(self)
+        self.doubles_mode_group.buttonClicked.connect(self.on_doubles_mode_changed)
+
+        mode_label = QLabel("Режим:")
+        mode_label.setStyleSheet("font-weight: bold; font-size: 11px;")
+        self.dynamic_filters_layout.addWidget(mode_label)
+
+        mode_layout = QHBoxLayout()
+        self.radio_list_mode = QRadioButton("📋 Списки пар")
+        self.radio_list_mode.setChecked(True)
+        self.radio_results_mode = QRadioButton("📊 Результаты")
+
+        self.doubles_mode_group.addButton(self.radio_list_mode, 1)
+        self.doubles_mode_group.addButton(self.radio_results_mode, 2)
+
+        mode_layout.addWidget(self.radio_list_mode)
+        mode_layout.addWidget(self.radio_results_mode)
+        self.dynamic_filters_layout.addLayout(mode_layout)
+
+        # ---- Разделитель 2 ----
+        line2 = QFrame()
+        line2.setFrameShape(QFrame.HLine)
+        line2.setFrameShadow(QFrame.Sunken)
+        line2.setStyleSheet("background-color: #ccc; max-height: 1px; margin: 10px 0;")
+        self.dynamic_filters_layout.addWidget(line2)
+
+        # ---- Фильтры (только для режима «Результаты») ----
+        self.doubles_filters_widget = QWidget()
+        df_layout = QVBoxLayout(self.doubles_filters_widget)
+        df_layout.setContentsMargins(0, 0, 0, 0)
+        df_layout.setSpacing(6)
+
+        df_title = QLabel("🎯 Фильтры результатов")
+        df_title.setStyleSheet("font-weight: bold; font-size: 12px; margin-top: 5px;")
+        df_layout.addWidget(df_title)
+
+        # --- Фильтр по стадии сетки ---
+        stage_row = QHBoxLayout()
+        stage_row.addWidget(QLabel("Стадия:"))
+        self.doubles_stage_filter_combo = QComboBox()
+        self.doubles_stage_filter_combo.addItem("Все стадии")
+        self.doubles_stage_filter_combo.currentTextChanged.connect(
+            self.on_doubles_stage_filter_changed
+        )
+        stage_row.addWidget(self.doubles_stage_filter_combo, 1)
+        df_layout.addLayout(stage_row)
+
+        # --- Статус матчей ---
+        status_title = QLabel("Статус матчей:")
+        status_title.setStyleSheet("font-weight: bold; font-size: 11px; margin-top: 4px;")
+        df_layout.addWidget(status_title)
+
+        status_row = QHBoxLayout()
+        status_row.setSpacing(4)
+
+        self.btn_doubles_all = QPushButton("📋 Все")
+        self.btn_doubles_all.setCheckable(True)
+        self.btn_doubles_all.setChecked(True)
+        self.btn_doubles_all.clicked.connect(
+            lambda: self.set_doubles_status_filter("all")
+        )
+
+        self.btn_doubles_played = QPushButton("✅ Сыгр.")
+        self.btn_doubles_played.setCheckable(True)
+        self.btn_doubles_played.setToolTip("Только сыгранные")
+        self.btn_doubles_played.clicked.connect(
+            lambda: self.set_doubles_status_filter("played")
+        )
+
+        self.btn_doubles_unplayed = QPushButton("⏳ Не сыгр.")
+        self.btn_doubles_unplayed.setCheckable(True)
+        self.btn_doubles_unplayed.setToolTip("Только несыгранные")
+        self.btn_doubles_unplayed.clicked.connect(
+            lambda: self.set_doubles_status_filter("unplayed")
+        )
+
+        for b in (self.btn_doubles_all,
+                self.btn_doubles_played,
+                self.btn_doubles_unplayed):
+            b.setStyleSheet("""
+                QPushButton {
+                    padding: 4px 6px; font-size: 10px;
+                    border-radius: 3px; border: 1px solid #ccc;
+                    background-color: #f5f5f5;
+                }
+                QPushButton:checked {
+                    background-color: #4CAF50; color: white;
+                    border-color: #2E7D32;
+                }
+            """)
+            status_row.addWidget(b)
+        df_layout.addLayout(status_row)
+
+        # --- «3-е место не разыгрывается» (для пар) ---
+        sep_line = QFrame()
+        sep_line.setFrameShape(QFrame.HLine)
+        sep_line.setStyleSheet("background-color:#ccc; max-height:1px; margin:6px 0;")
+        df_layout.addWidget(sep_line)
+
+        self.no_third_place_pairs_cb = QCheckBox("3-е место не разыгрывается")
+        self.no_third_place_pairs_cb.setStyleSheet("font-size: 11px; margin-top: 2px;")
+        self.no_third_place_pairs_cb.setToolTip(
+            "Если отмечено — проигравшие в полуфиналах пар "
+            "делят 3-е место (матч за 3-4 место не планируется)"
+        )
+        self.no_third_place_pairs_cb.stateChanged.connect(
+            self.on_no_third_place_pairs_changed
+        )
+        df_layout.addWidget(self.no_third_place_pairs_cb)
+
+        # --- Сброс фильтров ---
+        reset_btn = QPushButton("🔄 Сбросить фильтры")
+        reset_btn.setStyleSheet(
+            "background-color:#f44336; color:white; padding:6px; "
+            "font-size:10px; font-weight:bold; border-radius:4px;"
+        )
+        reset_btn.clicked.connect(self.reset_doubles_filters)
+        df_layout.addWidget(reset_btn)
+
+        # ===== ВЫБОР ВИДА ПАР =====
+        vid_group = QGroupBox("Вид пар")
+        vid_group.setStyleSheet("""
+            QGroupBox {
+                font-weight: bold;
+                font-size: 11px;
+                border: 1px solid #4CAF50;
+                border-radius: 6px;
+                margin-top: 8px;
+            }
+            QGroupBox::title {
+                color: #4CAF50;
+                subcontrol-origin: margin;
+                left: 8px;
+                padding: 0 5px;
+            }
+        """)
+        vid_layout = QVBoxLayout(vid_group)
+        vid_layout.setContentsMargins(8, 12, 8, 8)
+
+        self.double_vid_combo = QComboBox()
+        self.double_vid_combo.addItems(["мужские", "женские", "смешанные"])
+        self.double_vid_combo.setStyleSheet("""
+            QComboBox {
+                font-size: 12px;
+                padding: 4px 8px;
+                border: 1px solid #ccc;
+                border-radius: 4px;
+                background-color: white;
+            }
+            QComboBox:hover { border: 1px solid #4CAF50; }
+            QComboBox::drop-down { width: 24px; }
+            QComboBox QAbstractItemView { font-size: 12px; padding: 4px; }
+        """)
+
+        # ▼ Устанавливаем вид по полу активного соревнования
+        gender = self.get_competition_gender()
+        idx = self._gender_to_vid_index(gender)
+        if idx is not None:
+            self.double_vid_combo.setCurrentIndex(idx)
+
+        self.double_vid_combo.currentIndexChanged.connect(self.on_double_vid_changed)
+        vid_layout.addWidget(self.double_vid_combo)
+
+        self.dynamic_filters_layout.addWidget(vid_group)
+
+        # ══════════════════════════════════════════════════════════════
+        # ▼ НОВОЕ: ПОИСК ИГРОКА В СПИСКЕ ПАР
+        #    Виден только на вкладке «Пары» (index 3) в режиме «Списки пар»
+        # ══════════════════════════════════════════════════════════════
+        self.doubles_search_widget = QGroupBox("🔍 Поиск игрока в парах")
+        self.doubles_search_widget.setStyleSheet("""
+            QGroupBox {
+                font-weight: bold;
+                font-size: 11px;
+                border: 1px solid #2196F3;
+                border-radius: 6px;
+                margin-top: 8px;
+            }
+            QGroupBox::title {
+                color: #2196F3;
+                subcontrol-origin: margin;
+                left: 8px;
+                padding: 0 5px;
+            }
+        """)
+        _search_layout = QVBoxLayout(self.doubles_search_widget)
+        _search_layout.setContentsMargins(8, 12, 8, 8)
+        _search_layout.setSpacing(6)
+
+        self.doubles_player_search_edit = QLineEdit()
+        self.doubles_player_search_edit.setPlaceholderText(
+    "Фамилия (первые буквы)..."
+)
+        self.doubles_player_search_edit.setClearButtonEnabled(True)
+        self.doubles_player_search_edit.setStyleSheet("""
+            QLineEdit {
+                padding: 6px 8px;
+                font-size: 12px;
+                border: 1px solid #ccc;
+                border-radius: 4px;
+                background: white;
+            }
+            QLineEdit:focus { border: 1px solid #2196F3; }
+        """)
+        self.doubles_player_search_edit.textChanged.connect(
+            self.on_doubles_player_search_changed
+        )
+        self.doubles_player_search_edit.returnPressed.connect(
+            self.scroll_to_first_doubles_match
+        )
+        _search_layout.addWidget(self.doubles_player_search_edit)
+
+        # Счётчик найденных
+        self.doubles_search_info_label = QLabel("")
+        self.doubles_search_info_label.setStyleSheet(
+            "font-size: 11px; color: #666; padding: 2px;"
+        )
+        self.doubles_search_info_label.setWordWrap(True)
+        _search_layout.addWidget(self.doubles_search_info_label)
+
+        # Навигация ◀ ▶ + «Очистить»
+        _nav_layout = QHBoxLayout()
+        _nav_layout.setSpacing(4)
+
+        self.dbl_search_prev_btn = QPushButton("◀")
+        self.dbl_search_prev_btn.setToolTip("Предыдущий найденный")
+        self.dbl_search_prev_btn.setMaximumWidth(35)
+        self.dbl_search_prev_btn.setEnabled(False)
+        self.dbl_search_prev_btn.clicked.connect(
+            lambda: self.navigate_doubles_search(-1)
+        )
+        _nav_layout.addWidget(self.dbl_search_prev_btn)
+
+        self.dbl_search_next_btn = QPushButton("▶")
+        self.dbl_search_next_btn.setToolTip("Следующий найденный")
+        self.dbl_search_next_btn.setMaximumWidth(35)
+        self.dbl_search_next_btn.setEnabled(False)
+        self.dbl_search_next_btn.clicked.connect(
+            lambda: self.navigate_doubles_search(1)
+        )
+        _nav_layout.addWidget(self.dbl_search_next_btn)
+
+        _clear_search_btn = QPushButton("✕ Очистить")
+        _clear_search_btn.clicked.connect(self.clear_doubles_player_search)
+        _nav_layout.addWidget(_clear_search_btn, 1)
+
+        _search_layout.addLayout(_nav_layout)
+
+        # По умолчанию скрыт — показывается через update_doubles_search_visibility()
+        self.doubles_search_widget.setVisible(False)
+        self.dynamic_filters_layout.addWidget(self.doubles_search_widget)
+
+        # Состояние поиска
+        self._doubles_search_matches: List[int] = []
+        self._doubles_search_cursor: int = 0
+        # ══════════════════════════════════════════════════════════════
+
+        # ▼ после сборки — принудительно применяем фильтр
+        self.on_double_vid_changed()
+
+        # По умолчанию — скрыты (показываются только в режиме «Результаты»)
+        self.doubles_filters_widget.setVisible(False)
+        self.dynamic_filters_layout.addWidget(self.doubles_filters_widget)
+
+        # Обновляем видимость поиска с учётом текущего режима
+        self.update_doubles_search_visibility()
+# =============================
+    def on_doubles_player_search_changed(self, text: str):
+        """Поиск игрока в списке пар с подсветкой найденных строк.
+
+        Ищет по первым буквам фамилии или региона ТОЛЬКО в столбцах
+        игрока 1 и игрока 2.
+        """
+        if not hasattr(self, 'double_players_model') or not self.current_title_id:
+            return
+
+        model = self.doubles_table_view.model()
+        search_text = (text or "").strip().lower()
+
+        # ─── Пустой ввод → сброс подсветки и счётчиков ───
+        if not search_text or not model:
+            self.double_players_model.set_highlight_rows([])
+            self._doubles_search_matches = []
+            self._doubles_search_cursor = 0
+            self.doubles_search_info_label.setText("")
+            self.dbl_search_prev_btn.setEnabled(False)
+            self.dbl_search_next_btn.setEnabled(False)
+            return
+
+        # ─── Ищем только в двух столбцах игроков ───
+        col_p1, col_p2 = self._get_player_columns(model)
+
+        matches: List[int] = []
+        for row in range(model.rowCount()):
+            try:
+                p1 = model.data(model.index(row, col_p1))
+                p2 = model.data(model.index(row, col_p2))
+            except Exception:
+                continue
+
+            if (self._pair_cell_matches_prefix(p1, search_text) or
+                    self._pair_cell_matches_prefix(p2, search_text)):
+                matches.append(row)
+
+        self._doubles_search_matches = matches
+        self._doubles_search_cursor = 0
+        self.double_players_model.set_highlight_rows(matches)
+
+        if matches:
+            self._scroll_to_doubles_match(0)
+            multiple = len(matches) > 1
+            self.dbl_search_prev_btn.setEnabled(multiple)
+            self.dbl_search_next_btn.setEnabled(multiple)
+        else:
+            self.doubles_search_info_label.setText("❌ Не найдено")
+            self.dbl_search_prev_btn.setEnabled(False)
+            self.dbl_search_next_btn.setEnabled(False)
+
+    @staticmethod
+    def _pair_cell_matches_prefix(cell_text, query: str) -> bool:
+        """True, если в ячейке (столбце игрока) фамилия или регион
+        начинаются с query (по первым буквам).
+
+        Поддерживаемые форматы ячейки:
+            «ИВАНОВ И.И.»
+            «ИВАНОВ И.И./Москва»
+            «ИВАНОВ И.И.-ПЕТРОВ П.П./Москва-Тула»
+            «ИВАНОВ И.И.-ПЕТРОВ П.П.»
+        """
+        if not cell_text or not query:
+            return False
+
+        s = str(cell_text).strip().lower()
+        if not s:
+            return False
+
+        # ─── Разделяем на «ФИО» и «Регион» ───
+        if "/" in s:
+            fio_part, region_part = s.split("/", 1)
+        else:
+            fio_part, region_part = s, ""
+
+        # ─── Фамилия = первое слово ФИО каждого игрока ───
+        # В паре ФИО двух игроков могут быть разделены «-» (ИВАНОВ-ПЕТРОВ)
+        for chunk in fio_part.split("-"):
+            words = chunk.strip().split()
+            if words and words[0].startswith(query):
+                return True
+
+        # ─── Регион: любое слово региона (в т.ч. через «-») ───
+        if region_part:
+            for word in region_part.replace("-", " ").strip().split():
+                if word.startswith(query):
+                    return True
+
+        return False
+
+
+    def _get_player_columns(self, model) -> tuple:
+        """Определяет индексы столбцов игрока 1 и игрока 2.
+
+        Сначала пробует по заголовкам, иначе — (2, 4) по умолчанию
+        (согласовано с существующим highlight_player_duplicates).
+        """
+        p1_col, p2_col = None, None
+
+        try:
+            for col in range(model.columnCount()):
+                h = str(
+                    model.headerData(col, Qt.Horizontal, Qt.DisplayRole) or ""
+                ).strip().lower()
+                if not h:
+                    continue
+                if p1_col is None and ("игрок 1" in h or "player 1" in h):
+                    p1_col = col
+                elif p2_col is None and ("игрок 2" in h or "player 2" in h):
+                    p2_col = col
+                # запасной вариант, если заголовки «ФИО» / «ФИО 2»
+                elif p1_col is None and ("фио" in h or "ф.и.о" in h):
+                    p1_col = col
+                elif (p2_col is None and p1_col is not None
+                    and ("фио" in h or "ф.и.о" in h)):
+                    p2_col = col
+        except Exception:
+            pass
+
+        return (p1_col if p1_col is not None else 2,
+                p2_col if p2_col is not None else 4)
+
+    def scroll_to_first_doubles_match(self):
+        """Enter в поле поиска → переход к первому совпадению."""
+        if self._doubles_search_matches:
+            self._doubles_search_cursor = 0
+            self._scroll_to_doubles_match(0)
+
+
+    def navigate_doubles_search(self, delta: int):
+        """Переход к следующему/предыдущему найденному (по кругу)."""
+        if not self._doubles_search_matches:
+            return
+        n = len(self._doubles_search_matches)
+        self._doubles_search_cursor = (self._doubles_search_cursor + delta) % n
+        self._scroll_to_doubles_match(self._doubles_search_cursor)
+
+
+    def _scroll_to_doubles_match(self, idx: int):
+        """Прокрутка к найденной строке + выделение + обновление счётчика."""
+        if not (0 <= idx < len(self._doubles_search_matches)):
+            return
+        row = self._doubles_search_matches[idx]
+        model = self.doubles_table_view.model()
+        if not model:
+            return
+        model_idx = model.index(row, 0)
+        self.doubles_table_view.scrollTo(
+            model_idx, QAbstractItemView.PositionAtCenter
+        )
+        self.doubles_table_view.selectRow(row)
+        self.doubles_search_info_label.setText(
+            f"🔎 Найдено: {len(self._doubles_search_matches)}  "
+            f"•  {idx + 1} из {len(self._doubles_search_matches)}"
+        )
+
+
+    def clear_doubles_player_search(self):
+        """Полная очистка поиска и подсветки."""
+        if hasattr(self, 'doubles_player_search_edit'):
+            self.doubles_player_search_edit.clear()   # триггерит on_..._changed("")
+        self._doubles_search_matches = []
+        self._doubles_search_cursor = 0
+        if hasattr(self, 'double_players_model'):
+            self.double_players_model.set_highlight_rows([])
+
+
+    def update_doubles_search_visibility(self):
+        """Показать виджет поиска только на вкладке «Пары» в режиме «Списки пар»."""
+        if not hasattr(self, 'doubles_search_widget'):
+            return
+        try:
+            is_pairs_tab = (self.tab_widget.currentIndex() == 3)
+        except Exception:
+            is_pairs_tab = False
+        is_list_mode = (getattr(self, 'doubles_mode', 'list') == 'list')
+        self.doubles_search_widget.setVisible(is_pairs_tab and is_list_mode)
+
+        # Если уходим с вкладки / переключаемся в «Результаты» — снимаем подсветку,
+        # чтобы она не «прилипла» к таблице результатов пар.
+        if not (is_pairs_tab and is_list_mode):
+            if hasattr(self, 'double_players_model'):
+                self.double_players_model.set_highlight_rows([])
 #============== new после смены места комбобокс вида пар
     def get_competition_gender(self):
         """
@@ -8308,7 +9006,6 @@ class MainWindow(QMainWindow):
     def on_tab_changed(self, index):
         """Смена вкладки"""
         
-
         self.current_tab_index = index
         
         # ОБНОВЛЯЕМ ЛЕВУЮ ПАНЕЛЬ
@@ -8602,7 +9299,9 @@ class MainWindow(QMainWindow):
 
         #  Изменяем название кнопок от категории игроков
         self.create_category_buttons()
-       
+
+        self.update_doubles_search_visibility()          # ← НОВОЕ
+    
     def update_left_panel_for_rating_tab(self):
         """Обновление левой панели для вкладки Рейтинг"""
         # Очистка панели
