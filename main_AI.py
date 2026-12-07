@@ -22205,30 +22205,35 @@ class MainWindow(QMainWindow):
 
                 winner_name, loser_name, score_str = self._parse_result(result, posev_data)
 
-                # 3.1. Победитель — в ту же строку, столбец + 1
-                if col_idx + 1 < len(row):
-                    if table == "setka_32_2" and match_num == 60:
-                        data[row_idx][col_idx - 1] = winner_name
-                    elif table == "setka_16_2" and match_num == 28:
-                        data[row_idx][col_idx - 1] = winner_name
-                    elif table == "setka_64" and match_num == 61:
-                        data[59][9] = winner_name
-                        data[row_idx][col_idx + 1] = winner_name
-                    elif table == "setka_64" and match_num == 62:
-                        data[61][9] = winner_name
-                        data[row_idx][col_idx + 1] = winner_name
-                    else:
-                        data[row_idx][col_idx + 1] = winner_name
+                # ─── 3.1. Победитель ───
+                # По умолчанию — в col_idx + 1, для специальных случаев — своя колонка
+                winner_col = col_idx + 1
 
-                # 3.2. Счёт — под победителем
+                if table == "setka_32_2" and match_num == 60:
+                    winner_col = col_idx - 1                         # 13
+                elif table == "setka_16_2" and match_num == 28:
+                    winner_col = col_idx - 1
+                elif table == "setka_64" and match_num == 61:
+                    winner_col = col_idx + 1
+                    data[59][9] = winner_name                        # доп. ячейка
+                elif table == "setka_64" and match_num == 62:
+                    winner_col = col_idx + 1
+                    data[61][9] = winner_name
+
+                if 0 <= winner_col < len(row):
+                    data[row_idx][winner_col] = winner_name
+
+                # ─── 3.2. Счёт — под победителем (row_idx + 1) ───
+                score_col = col_idx + 1
+
+                if table == "setka_32_2" and match_num == 60:
+                    score_col = col_idx - 1
+                elif table == "setka_16_2" and match_num == 28:
+                    score_col = col_idx - 1
+
                 if (row_idx + 1 < len(data)
-                        and col_idx + 1 < len(data[row_idx + 1])):
-                    if table == "setka_32_2" and match_num == 60:
-                        data[row_idx + 1][col_idx - 1] = score_str
-                    elif table == "setka_16_2" and match_num == 28:
-                        data[row_idx + 1][col_idx - 1] = score_str
-                    else:
-                        data[row_idx + 1][col_idx + 1] = score_str
+                    and 0 <= score_col < len(data[row_idx + 1])):
+                    data[row_idx + 1][score_col] = score_str
 
                 # ---- переопределение координат проигравших полуфиналов ----
                 if no_game == "3" and match_num in semifinal_matches:
@@ -22250,7 +22255,7 @@ class MainWindow(QMainWindow):
                 for l_row, l_col in loser_cells.get(-match_num, []):
                     if l_col + 1 < len(data[l_row]):
                         if table == "setka_32_2" and match_num == 60:
-                            data[l_row][l_col - 1] = loser_name
+                            data[l_row][l_col + 1] = loser_name
                         elif table == "setka_16_2" and match_num == 28:
                             data[l_row][l_col - 1] = loser_name
                         else:
@@ -26421,8 +26426,6 @@ class MainWindow(QMainWindow):
         for k in range(0, 17, 16):
             fn = ('BOX', (12, 72 + k), (12, 77 + k), 1, colors.darkblue)
             style.append(fn) 
-            # fn = ('SPAN', (12, 72 + k), (12, 77 + k))  # встреча 58-59
-            # style.append(fn)       
             fn = ('BACKGROUND', (12, 72 + k), (12, 77 + k), colors.lightyellow)  # встречи 32 за 3-4 место
             style.append(fn) 
             
@@ -26431,8 +26434,6 @@ class MainWindow(QMainWindow):
             style.append(fn)
         fn = ('BOX', (14, 75), (14, 90), 1, colors.darkblue)
         style.append(fn) 
-        # fn = ('SPAN', (14, 75), (14, 90))  # встреча 60
-        # style.append(fn)       
         fn = ('BACKGROUND', (14, 75), (14, 90), colors.lightyellow)  # встречи 32 за 3-4 место
         style.append(fn)  
         # # ======= встречи (61) за 5-6 место =====
