@@ -23724,7 +23724,7 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_8_full"
 
-               # проверка на парные встречи
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
         is_pairs = fin in pairs_list
         # одиночки → man / woman
@@ -24359,7 +24359,7 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_16_full"
 
-                # проверка на парные встречи
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
         is_pairs = fin in pairs_list
         # одиночки → man / woman
@@ -24608,41 +24608,43 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_16"
 
-        sex = "M" if self.current_sex == "man" else "W" 
-        
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
 
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 11
-
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-        vid_turnira = titles.vid_turnira
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
- 
+        sex_mark = result[1]
+
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
- # ===== Проверяем, разыгрывается ли 3-е место =====
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
         play_third = True
         try:
             system_obj = System.get_or_none(
                 (System.title_id == self.current_title_id) &
-                (System.sex == self.current_sex) &
+                (System.sex == sex) &
                 (System.stage == fin)
             )
             if system_obj and (system_obj.no_game or "").strip() == "3":
@@ -25047,291 +25049,306 @@ class MainWindow(QMainWindow):
 
         return name_table_final
 
-    def _setka_32_full_made(self, fin, posev_data):
-        """сетка на 32 с розыгрышем всех мест"""
-        from reportlab.platypus import Table
+    # def _setka_32_full_made(self, fin, posev_data):
+    #     """сетка на 32 с розыгрышем всех мест"""
+    #     from reportlab.platypus import Table
 
-        table = "setka_32_full"
+    #     # проверка на парные встречи
+    #     pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+    #     is_pairs = fin in pairs_list
+    #     # одиночки → man / woman
+    #     if is_pairs:
+    #         sex = self.get_current_double_vid()   # или self.vid_double_game()
+    #     else:
+    #         sex = self.current_sex
 
-        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+    #     pdf_dir = "table_pdf"
+    #     if not os.path.exists(pdf_dir):
+    #         os.makedirs(pdf_dir)
 
-        sex = "M" if self.current_sex == "man" else "W"
+    #     elements = []
+    #     style = []
+    #     data = []
+    #     column = ['']
+    #     column_count = column * 13
+    #     final = fin
+    #     titles = Title.select().where(Title.id == self.current_title_id).get()
+    #     sredi = titles.sredi
+    #     result = self.gamer_on_title(sredi)
+    #     gamer = result[0]
+    #     sex_mark = result[1]
 
-        # Папка для сохранения
-        pdf_dir = "table_pdf"
-        if not os.path.exists(pdf_dir):
-            os.makedirs(pdf_dir)
+    #     finals = System.select().where(
+    #         (System.title_id == self.current_title_id) &
+    #         (System.stage == fin) &
+    #         (System.sex == sex)
+    #     ).get()
+    #     max_pl = finals.max_player
+    #     # ===== Проверяем, разыгрывается ли 3-е место =====
+    #     play_third = True
+    #     try:
+    #         system_obj = System.get_or_none(
+    #             (System.title_id == self.current_title_id) &
+    #             (System.sex == sex) &
+    #             (System.stage == fin)
+    #         )
+    #         if system_obj and (system_obj.no_game or "").strip() == "3":
+    #             play_third = False
+    #     except Exception as e:
+    #         print(f"setka_16_made: play_third check: {e}")
 
-        elements = []
-        style = []
-        data = []
-        column = ['']
-        column_count = column * 13
-        final = fin
-        titles = Title.select().where(Title.id == self.current_title_id).get()
-        sredi = titles.sredi
-        result = self.gamer_on_title(sredi)
-        gamer = result[0]
-
-        finals = System.select().where(
-            (System.title_id == self.current_title_id) &
-            (System.stage == fin) &
-            (System.sex == self.current_sex)
-            ).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
-
-        if fin in pairs_list:
-            first_mesto = 1
-            last_mesto = 3
-            fin_title = f'Финальные соревнования.(с 1 по 3 место)' # титул на таблице
-        elif fin == "Чистая сетка":
-            first_mesto = 1
-            last_mesto = first_mesto + max_pl - 1
-            fin_title = ""    
-        else:
-            first_mesto = self.get_final_start_place(fin)
-            last_mesto = max_pl if fin == "1-й финал" else first_mesto + max_pl - 1
-            fin_title = f'Финальные соревнования.({first_mesto}-{last_mesto} место)' # титул на таблице
+    #     if fin in pairs_list:
+    #         first_mesto = 1
+    #         last_mesto = 3
+    #         fin_title = f'Финальные соревнования.(с 1 по 3 место)' # титул на таблице
+    #     elif fin == "Чистая сетка":
+    #         first_mesto = 1
+    #         last_mesto = first_mesto + max_pl - 1
+    #         fin_title = ""    
+    #     else:
+    #         first_mesto = self.get_final_start_place(fin)
+    #         last_mesto = max_pl if fin == "1-й финал" else first_mesto + max_pl - 1
+    #         fin_title = f'Финальные соревнования.({first_mesto}-{last_mesto} место)' # титул на таблице
        
-        strok = 207
-        for i in range(0, strok):
-            # column_count[12] = i  # нумерация 10 столбца для удобного просмотра таблицы
-            list_tmp = column_count.copy()
-            data.append(list_tmp)
-        # ========= нумерация встреч сетки ==========
-        y = 0
-        for i in range(1, 65, 2):
-            y += 1
-            data[i + 1][0] = str(y)  # рисует начальные номера таблицы 1-32 (номер столбца, номер строки)
-        number_of_game = self.draw_num(row_n=3, row_step=2, col_n=2, number_of_columns=5, number_of_game=1, player=32, data=data) # рисует номера встреч 1-32
-        data[60][8] = str((number_of_game - 3) * -1)  # номера проигравших 29
-        data[62][8] = str((number_of_game - 2) * -1)  # номера проигравших 30
-        data[55][10] = str((number_of_game - 1) * -1)  # номер проигравшего финал (-31)
-        data[61][10] = str(number_of_game)  # создание номеров встреч 32
-        data[66][10] = str((number_of_game) * -1)  # номер проигравшего финал (-32)
-        #===== 2-я страница =========
-        y = 0
-        for i in range(78, 89, 10):
-            y += 1
-            data[i][8] = str((y + 34) * -1)  # номер проигравшего финал (-35, -36)
-        y = 0
-        for i in range(101, 112, 9):
-            y += 1
-            data[i][8] = str((y + 42) * -1)  # номер проигравшего финал (-43, -44)
-        y = 0
-        for i in range(120, 131, 10):
-            y += 1
-            data[i][8] = str((y + 46) * -1)  # номер проигравшего финал (-47, -48)
-        y = 0
-        for i in range(172, 187, 14):
-            y += 4
-            data[i][10] = str((y + 60) * -1)  # номер проигравшего финал (-64, -68)
-        y = 0
-        for i in range(198, 206, 7):
-            y += 4
-            data[i][10] = str((y + 72) * -1)  # номер проигравшего финал (-76, -80)
-        data[178][8] = str(-67)  # номер проигравшего финал (-67)
-        data[191][6] = str(-75)  # номер проигравшего финал (-75)
-        data[164][8] = str(-63)  # номер проигравшего финал (-63)
-        data[203][4] = str(-79)  # номер проигравшего финал (-79)
+    #     strok = 207
+    #     for i in range(0, strok):
+    #         # column_count[12] = i  # нумерация 10 столбца для удобного просмотра таблицы
+    #         list_tmp = column_count.copy()
+    #         data.append(list_tmp)
+    #     # ========= нумерация встреч сетки ==========
+    #     y = 0
+    #     for i in range(1, 65, 2):
+    #         y += 1
+    #         data[i + 1][0] = str(y)  # рисует начальные номера таблицы 1-32 (номер столбца, номер строки)
+    #     number_of_game = self.draw_num(row_n=3, row_step=2, col_n=2, number_of_columns=5, number_of_game=1, player=32, data=data) # рисует номера встреч 1-32
+    #     data[60][8] = str((number_of_game - 3) * -1)  # номера проигравших 29
+    #     data[62][8] = str((number_of_game - 2) * -1)  # номера проигравших 30
+    #     data[55][10] = str((number_of_game - 1) * -1)  # номер проигравшего финал (-31)
+    #     data[61][10] = str(number_of_game)  # создание номеров встреч 32
+    #     data[66][10] = str((number_of_game) * -1)  # номер проигравшего финал (-32)
+    #     #===== 2-я страница =========
+    #     y = 0
+    #     for i in range(78, 89, 10):
+    #         y += 1
+    #         data[i][8] = str((y + 34) * -1)  # номер проигравшего финал (-35, -36)
+    #     y = 0
+    #     for i in range(101, 112, 9):
+    #         y += 1
+    #         data[i][8] = str((y + 42) * -1)  # номер проигравшего финал (-43, -44)
+    #     y = 0
+    #     for i in range(120, 131, 10):
+    #         y += 1
+    #         data[i][8] = str((y + 46) * -1)  # номер проигравшего финал (-47, -48)
+    #     y = 0
+    #     for i in range(172, 187, 14):
+    #         y += 4
+    #         data[i][10] = str((y + 60) * -1)  # номер проигравшего финал (-64, -68)
+    #     y = 0
+    #     for i in range(198, 206, 7):
+    #         y += 4
+    #         data[i][10] = str((y + 72) * -1)  # номер проигравшего финал (-76, -80)
+    #     data[178][8] = str(-67)  # номер проигравшего финал (-67)
+    #     data[191][6] = str(-75)  # номер проигравшего финал (-75)
+    #     data[164][8] = str(-63)  # номер проигравшего финал (-63)
+    #     data[203][4] = str(-79)  # номер проигравшего финал (-79)
 
-        number_of_game = self.draw_num(row_n=72, row_step=2, col_n=6, number_of_columns=2, number_of_game=33, player=4, data=data) # рисует номера встреч 1-32
-        data[84][8] = str(number_of_game)  # создание номеров встреч 36
-        number_of_game = self.draw_num(row_n=89, row_step=2, col_n=4, number_of_columns=3, number_of_game=37, player=8, data=data) # рисует номера встреч 1-32
-        data[106][8] = str(number_of_game)
-        number_of_game = self.draw_num(row_n=114, row_step=2, col_n=6, number_of_columns=2, number_of_game=45, player=4, data=data) # рисует номера встреч 1-32
-        data[126][8] = str(number_of_game)  # создание номеров встреч 48
-        self.draw_num_lost(row_n=72, row_step=2, col_n=4, number_of_game=25, player=4, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=84, row_step=2, col_n=6, number_of_game=33, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=89, row_step=2, col_n=2, number_of_game=17, player=8, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=106, row_step=2, col_n=6, number_of_game=41, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=114, row_step=2, col_n=4, number_of_game=37, player=4, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=126, row_step=2, col_n=6, number_of_game=45, player=2, data=data) # номера минус проигравшие встречи -1 -16
-    #========== 3-я страница ==============
-        number_of_game = self.draw_num(row_n=140, row_step=2, col_n=2, number_of_columns=4, number_of_game=49, player=16, data=data) # рисует номера встреч 1-32
-        data[168][10] = str(number_of_game)  # создание номеров встреч 64
-        number_of_game = self.draw_num(row_n=172, row_step=2, col_n=6, number_of_columns=2, number_of_game=65, player=4, data=data) # рисует номера встреч 1-32
-        data[182][10] = str(number_of_game)  # создание номеров встреч 68
-        number_of_game = self.draw_num(row_n=179, row_step=2, col_n=2, number_of_columns=3, number_of_game=69, player=8, data=data) # рисует номера встреч 1-32
-        data[194][10] = str(number_of_game)
-        number_of_game = self.draw_num(row_n=197, row_step=2, col_n=2, number_of_columns=2, number_of_game=77, player=4, data=data) # рисует номера встреч 1-32
-        data[201][10] = str(number_of_game)  # создание номеров встреч 68
-        self.draw_num_lost(row_n=140, row_step=2, col_n=0, number_of_game=1, player=16, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=172, row_step=2, col_n=4, number_of_game=57, player=4, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=179, row_step=2, col_n=0, number_of_game=49, player=8, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=197, row_step=2, col_n=0, number_of_game=69, player=4, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=168, row_step=2, col_n=8, number_of_game=61, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=182, row_step=2, col_n=8, number_of_game=65, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=194, row_step=2, col_n=8, number_of_game=73, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        self.draw_num_lost(row_n=201, row_step=2, col_n=8, number_of_game=77, player=2, data=data) # номера минус проигравшие встречи -1 -16
-        # ============================= ВСТАВИТЬ РАСПИСАНИЕ ====================
-        #========= расписание ===========
-        style_color_schedule = self.schedule_data(data, fin)
-        # ============= данные игроков и встреч и размещение по сетке =============
-        if fin != "Чистая сетка":
-            tds = self.write_in_setka(data, fin, first_mesto, table, posev_data)
-        else:
-            tds = None
-        #===============
-        cw = ((0.2 * cm, 3.8 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm,
-            2.5 * cm, 0.35 * cm, 3.0 * cm, 0.3 * cm))
-        # основа сетки на чем чертить таблицу (ширина столбцов и рядов, их кол-во)
-        style_color = self.color_mesta(data, first_mesto, table, fin) # раскрашивает места участников красным цветом
-        t = Table(data, cw, strok * [0.36 * cm])
-        # =========  цикл создания стиля таблицы =======
-        # ========= 1 страница =========
-        style = self.draw_setka(1, 3, 32, style) # рисует кусок сетки(номер столбца, номер строки на 32 человека)
+    #     number_of_game = self.draw_num(row_n=72, row_step=2, col_n=6, number_of_columns=2, number_of_game=33, player=4, data=data) # рисует номера встреч 1-32
+    #     data[84][8] = str(number_of_game)  # создание номеров встреч 36
+    #     number_of_game = self.draw_num(row_n=89, row_step=2, col_n=4, number_of_columns=3, number_of_game=37, player=8, data=data) # рисует номера встреч 1-32
+    #     data[106][8] = str(number_of_game)
+    #     number_of_game = self.draw_num(row_n=114, row_step=2, col_n=6, number_of_columns=2, number_of_game=45, player=4, data=data) # рисует номера встреч 1-32
+    #     data[126][8] = str(number_of_game)  # создание номеров встреч 48
+    #     self.draw_num_lost(row_n=72, row_step=2, col_n=4, number_of_game=25, player=4, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=84, row_step=2, col_n=6, number_of_game=33, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=89, row_step=2, col_n=2, number_of_game=17, player=8, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=106, row_step=2, col_n=6, number_of_game=41, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=114, row_step=2, col_n=4, number_of_game=37, player=4, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=126, row_step=2, col_n=6, number_of_game=45, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    # #========== 3-я страница ==============
+    #     number_of_game = self.draw_num(row_n=140, row_step=2, col_n=2, number_of_columns=4, number_of_game=49, player=16, data=data) # рисует номера встреч 1-32
+    #     data[168][10] = str(number_of_game)  # создание номеров встреч 64
+    #     number_of_game = self.draw_num(row_n=172, row_step=2, col_n=6, number_of_columns=2, number_of_game=65, player=4, data=data) # рисует номера встреч 1-32
+    #     data[182][10] = str(number_of_game)  # создание номеров встреч 68
+    #     number_of_game = self.draw_num(row_n=179, row_step=2, col_n=2, number_of_columns=3, number_of_game=69, player=8, data=data) # рисует номера встреч 1-32
+    #     data[194][10] = str(number_of_game)
+    #     number_of_game = self.draw_num(row_n=197, row_step=2, col_n=2, number_of_columns=2, number_of_game=77, player=4, data=data) # рисует номера встреч 1-32
+    #     data[201][10] = str(number_of_game)  # создание номеров встреч 68
+    #     self.draw_num_lost(row_n=140, row_step=2, col_n=0, number_of_game=1, player=16, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=172, row_step=2, col_n=4, number_of_game=57, player=4, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=179, row_step=2, col_n=0, number_of_game=49, player=8, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=197, row_step=2, col_n=0, number_of_game=69, player=4, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=168, row_step=2, col_n=8, number_of_game=61, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=182, row_step=2, col_n=8, number_of_game=65, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=194, row_step=2, col_n=8, number_of_game=73, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     self.draw_num_lost(row_n=201, row_step=2, col_n=8, number_of_game=77, player=2, data=data) # номера минус проигравшие встречи -1 -16
+    #     # ============================= ВСТАВИТЬ РАСПИСАНИЕ ====================
+    #     #========= расписание ===========
+    #     style_color_schedule = self.schedule_data(data, fin)
+    #     # ============= данные игроков и встреч и размещение по сетке =============
+    #     if fin != "Чистая сетка":
+    #         tds = self.write_in_setka(data, fin, first_mesto, table, posev_data)
+    #     else:
+    #         tds = None
+    #     #===============
+    #     cw = ((0.2 * cm, 3.8 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm, 2.7 * cm, 0.35 * cm,
+    #         2.5 * cm, 0.35 * cm, 3.0 * cm, 0.3 * cm))
+    #     # основа сетки на чем чертить таблицу (ширина столбцов и рядов, их кол-во)
+    #     style_color = self.color_mesta(data, first_mesto, table, fin) # раскрашивает места участников красным цветом
+    #     t = Table(data, cw, strok * [0.36 * cm])
+    #     # =========  цикл создания стиля таблицы =======
+    #     # ========= 1 страница =========
+    #     style = self.draw_setka(1, 3, 32, style) # рисует кусок сетки(номер столбца, номер строки на 32 человека)
     
-        for l in range(34, 57, 22):
-            fn = ('LINEABOVE', (11, l), (13, l), 1, colors.darkblue)  # рисует линии встреч за 1-2 места
-            style.append(fn)
-        for l in range(62, 68, 5):
-            fn = ('LINEABOVE', (11, l), (13, l), 1, colors.darkblue)  # рисует линии встреч за 3-4 места
-            style.append(fn)
-        for l in range(61, 64, 2):
-            fn = ('LINEABOVE', (9, l), (10, l), 1, colors.darkblue)  # рисует линии встреч за -29 -30
-            style.append(fn)
+    #     for l in range(34, 57, 22):
+    #         fn = ('LINEABOVE', (11, l), (13, l), 1, colors.darkblue)  # рисует линии встреч за 1-2 места
+    #         style.append(fn)
+    #     for l in range(62, 68, 5):
+    #         fn = ('LINEABOVE', (11, l), (13, l), 1, colors.darkblue)  # рисует линии встреч за 3-4 места
+    #         style.append(fn)
+    #     for l in range(61, 64, 2):
+    #         fn = ('LINEABOVE', (9, l), (10, l), 1, colors.darkblue)  # рисует линии встреч за -29 -30
+    #         style.append(fn)
 
-        fn = ('BOX', (10, 61), (10, 62), 1, colors.darkblue)
-        style.append(fn) 
+    #     fn = ('BOX', (10, 61), (10, 62), 1, colors.darkblue)
+    #     style.append(fn) 
 
-        fn = ('BACKGROUND', (10, 61), (10, 62), colors.lightyellow)  # встречи 32 за 3-4 место
-        style.append(fn)
-    # =========== 2 страница ===================
-        # ======= встречи (33-35) за 5-6 место =====
-        style = self.draw_setka(5, 72, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=75, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (36) за 7-8 место =====
-        style = self.draw_setka(7, 84, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=85, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (37-43) за 9-10 место =====
-        style = self.draw_setka(3, 89, 8, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=96, col=9, player=8, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (44) за 11-12 место =====
-        style = self.draw_setka(7, 106, 2, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=107, col=9, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (45-47) за 13-14 место =====
-        style = self.draw_setka(5, 114, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=117, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (48) за 15-16 место =====
-        style = self.draw_setka(7, 126, 2, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=127, col=9, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
-    # =========== 3 страница ==================
-        # ======= встречи (49-56) за 17-18 место =====
-        style = self.draw_setka(1, 140, 16, style) # рисует кусок сетки(номер столбца, номер строки на 16человека)
-        style = self.draw_mesta(row=155, col=9, player=16, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (64) за 19-20 место =====
-        style = self.draw_setka(9, 168, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=169, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (33-35) за 21-24 место =====
-        style = self.draw_setka(5, 172, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
-        style = self.draw_mesta(row=175, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (68) за 25-26 место =====
-        style = self.draw_setka(9, 182, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=183, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (69 - 75) за 25-26 место =====
-        style = self.draw_setka(1, 179, 8, style) # рисует кусок сетки(номер столбца, номер строки на 8 человека)
-        style = self.draw_mesta(row=186, col=7, player=8, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (76) за 25-26 место =====
-        style = self.draw_setka(9, 194, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=195, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (79) за 25-26 место =====
-        style = self.draw_setka(1, 197, 4, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=200, col=5, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
-        # ======= встречи (80) за 31-32 место =====
-        style = self.draw_setka(9, 201, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
-        style = self.draw_mesta(row=202, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     fn = ('BACKGROUND', (10, 61), (10, 62), colors.lightyellow)  # встречи 32 за 3-4 место
+    #     style.append(fn)
+    # # =========== 2 страница ===================
+    #     # ======= встречи (33-35) за 5-6 место =====
+    #     style = self.draw_setka(5, 72, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=75, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (36) за 7-8 место =====
+    #     style = self.draw_setka(7, 84, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=85, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (37-43) за 9-10 место =====
+    #     style = self.draw_setka(3, 89, 8, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=96, col=9, player=8, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (44) за 11-12 место =====
+    #     style = self.draw_setka(7, 106, 2, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=107, col=9, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (45-47) за 13-14 место =====
+    #     style = self.draw_setka(5, 114, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=117, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (48) за 15-16 место =====
+    #     style = self.draw_setka(7, 126, 2, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=127, col=9, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    # # =========== 3 страница ==================
+    #     # ======= встречи (49-56) за 17-18 место =====
+    #     style = self.draw_setka(1, 140, 16, style) # рисует кусок сетки(номер столбца, номер строки на 16человека)
+    #     style = self.draw_mesta(row=155, col=9, player=16, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (64) за 19-20 место =====
+    #     style = self.draw_setka(9, 168, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=169, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (33-35) за 21-24 место =====
+    #     style = self.draw_setka(5, 172, 4, style) # рисует кусок сетки(номер столбца, номер строки на 4 человека)
+    #     style = self.draw_mesta(row=175, col=9, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (68) за 25-26 место =====
+    #     style = self.draw_setka(9, 182, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=183, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (69 - 75) за 25-26 место =====
+    #     style = self.draw_setka(1, 179, 8, style) # рисует кусок сетки(номер столбца, номер строки на 8 человека)
+    #     style = self.draw_mesta(row=186, col=7, player=8, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (76) за 25-26 место =====
+    #     style = self.draw_setka(9, 194, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=195, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (79) за 25-26 место =====
+    #     style = self.draw_setka(1, 197, 4, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=200, col=5, player=4, style=style) # рисует линии сетки за места(номер строки, участники)
+    #     # ======= встречи (80) за 31-32 место =====
+    #     style = self.draw_setka(9, 201, 2, style) # рисует кусок сетки(номер столбца, номер строки на 2 человека)
+    #     style = self.draw_mesta(row=202, col=11, player=2, style=style) # рисует линии сетки за места(номер строки, участники)
         
-    # =========================================
-        for i in range(0, 11, 2):
-            fn = ('TEXTCOLOR', (i + 1, 0), (i + 1, 206), colors.black)  # цвет шрифта игроков
-            style.append(fn)
-            fn = ('TEXTCOLOR', (i, 0), (i, 206), colors.brown)  # цвет шрифта номеров встреч
-            style.append(fn)
-            # выравнивание фамилий игроков по левому краю
-            fn = ('ALIGN', (i + 1, 0), (i + 1, 206), 'LEFT')
-            style.append(fn)
-            # центрирование номеров встреч
-            fn = ('ALIGN', (i, 0), (i, 206), 'CENTER')
-            style.append(fn)
-            fn = ('VALIGN', (i, 0), (i, 206), 'MIDDLE')
-            style.append(fn)
-        # =========== центрировать счет в партии =========
-        game = self.find_match_numbers_in_table(data, fin)  # находит номер строки и столбца матча на сетке
-        # центрировать счет в партии 
-        num_game = game[0]
-        for i in num_game.keys():
-            row_column = num_game[i]
-            row = row_column[0]
-            column = row_column[1]
-            fn = ('ALIGN', (column + 2, row + 1), (column + 2, row + 1), 'CENTER')
-            style.append(fn)
+    # # =========================================
+    #     for i in range(0, 11, 2):
+    #         fn = ('TEXTCOLOR', (i + 1, 0), (i + 1, 206), colors.black)  # цвет шрифта игроков
+    #         style.append(fn)
+    #         fn = ('TEXTCOLOR', (i, 0), (i, 206), colors.brown)  # цвет шрифта номеров встреч
+    #         style.append(fn)
+    #         # выравнивание фамилий игроков по левому краю
+    #         fn = ('ALIGN', (i + 1, 0), (i + 1, 206), 'LEFT')
+    #         style.append(fn)
+    #         # центрирование номеров встреч
+    #         fn = ('ALIGN', (i, 0), (i, 206), 'CENTER')
+    #         style.append(fn)
+    #         fn = ('VALIGN', (i, 0), (i, 206), 'MIDDLE')
+    #         style.append(fn)
+    #     # =========== центрировать счет в партии =========
+    #     game = self.find_match_numbers_in_table(data, fin)  # находит номер строки и столбца матча на сетке
+    #     # центрировать счет в партии 
+    #     num_game = game[0]
+    #     for i in num_game.keys():
+    #         row_column = num_game[i]
+    #         row = row_column[0]
+    #         column = row_column[1]
+    #         fn = ('ALIGN', (column + 2, row + 1), (column + 2, row + 1), 'CENTER')
+    #         style.append(fn)
     
-        for i in range(0, 12, 2):
-                fn = ('VALIGN', (i, 0), (i, -1), 'TOP')
-                style.append(fn)
-        # fn = ('INNERGRID', (0, 0), (-1, -1), 0.01, colors.grey)  # временное отображение сетки
-        # style.append(fn)
-        ts = style   # стиль таблицы (список оформления строк и шрифта)
-        for b in style_color:
-            ts.append(b)
-        for b in style_color_schedule:
-            ts.append(b)
-        t.setStyle(TableStyle([('ALIGN', (0, 0), (-1, -1), 'RIGHT'),
-                            ('FONTNAME', (0, 0), (-1, -1), "DejaVuSerif"),
-                            ('FONTSIZE', (0, 0), (-1, -1), 5),
-                            ('FONTNAME', (1, 0), (1, 64), "DejaVuSerif-Bold"),
-                            ('FONTSIZE', (1, 0), (1, 64), 5),
-                            ('LEADING', (1, 0), (1, 64), 5), # МЕЖСТРОЧНЫЙ ИНТЕРВАЛ В ЯЧЕЙКЕ (размер 7 = размеру шрифта значит без зазора) 
-                            # цвет шрифта игроков 1 ого тура
-                            ('TEXTCOLOR', (0, 0), (0, 68), colors.blue),
-                            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-                            ('VALIGN', (1, 0), (1, 64), 'BOTTOM')] + ts))
+    #     for i in range(0, 12, 2):
+    #             fn = ('VALIGN', (i, 0), (i, -1), 'TOP')
+    #             style.append(fn)
+    #     # fn = ('INNERGRID', (0, 0), (-1, -1), 0.01, colors.grey)  # временное отображение сетки
+    #     # style.append(fn)
+    #     ts = style   # стиль таблицы (список оформления строк и шрифта)
+    #     for b in style_color:
+    #         ts.append(b)
+    #     for b in style_color_schedule:
+    #         ts.append(b)
+    #     t.setStyle(TableStyle([('ALIGN', (0, 0), (-1, -1), 'RIGHT'),
+    #                         ('FONTNAME', (0, 0), (-1, -1), "DejaVuSerif"),
+    #                         ('FONTSIZE', (0, 0), (-1, -1), 5),
+    #                         ('FONTNAME', (1, 0), (1, 64), "DejaVuSerif-Bold"),
+    #                         ('FONTSIZE', (1, 0), (1, 64), 5),
+    #                         ('LEADING', (1, 0), (1, 64), 5), # МЕЖСТРОЧНЫЙ ИНТЕРВАЛ В ЯЧЕЙКЕ (размер 7 = размеру шрифта значит без зазора) 
+    #                         # цвет шрифта игроков 1 ого тура
+    #                         ('TEXTCOLOR', (0, 0), (0, 68), colors.blue),
+    #                         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    #                         ('VALIGN', (1, 0), (1, 64), 'BOTTOM')] + ts))
                             
-        # ================== СБОРКА ==================
-        vid_razryada = "Одиночный разряд"
-        if fin in pairs_list:
-            if fin == "Смешанные пары":
-                vid_razryada = "Смешанный парный разряд"
-            else:
-                vid_razryada = "Парный разряд"
+    #     # ================== СБОРКА ==================
+    #     vid_razryada = "Одиночный разряд"
+    #     if fin in pairs_list:
+    #         if fin == "Смешанные пары":
+    #             vid_razryada = "Смешанный парный разряд"
+    #         else:
+    #             vid_razryada = "Парный разряд"
     
-        h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))
-        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
-        elements.append(t)
+    #     h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
+    #             leftIndent=50, textColor=Color(1, 0, 1, 1))
+    #     elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
+    #     elements.append(t)
 
-        pv = A4
-        znak = final.rfind("-")
-        f = final[:znak]
+    #     pv = A4
+    #     znak = final.rfind("-")
+    #     f = final[:znak]
 
-        if pv == A4:
-            pv = A4
-        else:
-            pv = landscape(A4)
+    #     if pv == A4:
+    #         pv = A4
+    #     else:
+    #         pv = landscape(A4)
 
-        t_id = Title.get(Title.id == self.current_title_id)
-        if tds is not None:
-            short_name = t_id.short_name_comp
-            if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
-            elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
-            elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
-            elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
-        else:
-            short_name = "clear_32_full_net"  # имя для чистой сетки
-            name_table_final = f"{short_name}.pdf"
+    #     t_id = Title.get(Title.id == self.current_title_id)
+    #     if tds is not None:
+    #         short_name = t_id.short_name_comp
+    #         if fin == "Одна таблица":
+    #             name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
+    #         elif fin in pairs_list :
+    #             name_table_final = f"{short_name}_{sex_mark}_double.pdf"
+    #         elif fin == "Суперфинал":
+    #             name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
+    #         elif fin != "Суперфинал":
+    #             name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
+    #     else:
+    #         short_name = "clear_32_full_net"  # имя для чистой сетки
+    #         name_table_final = f"{short_name}.pdf"
 
-        # Создаем PDF
-        filename = os.path.join(pdf_dir, name_table_final)
+    #     # Создаем PDF
+    #     filename = os.path.join(pdf_dir, name_table_final)
 
-        doc = SimpleDocTemplate(filename, pagesize=pv, rightMargin=1*cm, leftMargin=1*cm, topMargin=3*cm, bottomMargin=1*cm)
-        doc.build(elements, onFirstPage=self.func_zagolovok, onLaterPages=self.func_zagolovok)
+    #     doc = SimpleDocTemplate(filename, pagesize=pv, rightMargin=1*cm, leftMargin=1*cm, topMargin=3*cm, bottomMargin=1*cm)
+    #     doc.build(elements, onFirstPage=self.func_zagolovok, onLaterPages=self.func_zagolovok)
 
-        return name_table_final
+    #     return name_table_final
 
     def setka_32_made(self, fin, posev_data):
         """сетка на 32 с розыгрышем 1-3 места"""
@@ -25339,7 +25356,7 @@ class MainWindow(QMainWindow):
 
         table = "setka_32"
 
-                # проверка на парные встречи
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
         is_pairs = fin in pairs_list
         # одиночки → man / woman
@@ -25523,13 +25540,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             short_name = "clear_32_net"  # имя для чистой сетки
             name_table_final = f"{short_name}.pdf"
@@ -25546,7 +25563,7 @@ class MainWindow(QMainWindow):
         """сетка на 32 (-2) с розыгрышем всех мест"""
         from reportlab.platypus import Table
         table = "setka_32_2"
-                # проверка на парные встречи
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
         is_pairs = fin in pairs_list
         # одиночки → man / woman
@@ -25563,7 +25580,7 @@ class MainWindow(QMainWindow):
         style = []
         data = []
         column = ['']
-        column_count = column * 13
+        column_count = column * 15
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
         sredi = titles.sredi
@@ -25588,8 +25605,8 @@ class MainWindow(QMainWindow):
             if system_obj and (system_obj.no_game or "").strip() == "3":
                 play_third = False
         except Exception as e:
-            print(f"setka_32_made: play_third check: {e}")
-   
+            print(f"setka_32_2: play_third check: {e}")
+#=========================   
         strok = 207
         for i in range(0, strok):
             # column_count[14] = i  # нумерация 10 столбца для удобного просмотра таблицы
@@ -25839,13 +25856,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             name_table_final = "clear_32_2_net.pdf"
 
