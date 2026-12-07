@@ -2556,12 +2556,6 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            # vid_map = {"мужские": "man", "женские": "woman", "смешанные": "mix"}
-            # vid_text = (
-            #     self.double_vid_combo.currentText()
-            #     if hasattr(self, 'double_vid_combo') else "мужские"
-            # )
-            # vid = vid_map.get(vid_text, "man")
             vid = self.get_current_double_vid() 
             stages = System.select().where(
                 (System.title_id == self.current_title_id) &
@@ -19876,13 +19870,17 @@ class MainWindow(QMainWindow):
             men_text = "Мужчины"
             women_text = "Женщины"
 
+        current_sex = self.get_current_double_vid()
             
-        if self.current_sex == 'man':
+        if current_sex == 'man':
             gamer = men_text
             sex = 'M'
-        else:
+        elif current_sex == 'woman':
             gamer = women_text
             sex = 'W'
+        else:
+            gamer = f"{men_text} и {women_text}"
+            sex = 'Mix'
         return [gamer, sex]
 
     def print_podium_list(self):
@@ -19939,7 +19937,6 @@ class MainWindow(QMainWindow):
             for player in players_list:
                 place_text = f"{player.mesto} место"
                 # Формируем ФИО с отчеством или без
-                # if otc == 1:
                 patronymic_text = ""
                 if player.patronymic_id:
                     try:
@@ -23727,34 +23724,49 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_8_full"
 
+               # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        sex = "M" if self.current_sex == "man" else "W"
-
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
 
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 10
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-        vid_turnira = titles.vid_turnira
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
- 
+        sex_mark = result[1]
+
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
+        play_third = True
+        try:
+            system_obj = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.sex == sex) &
+                (System.stage == fin)
+            )
+            if system_obj and (system_obj.no_game or "").strip() == "3":
+                play_third = False
+        except Exception as e:
+            print(f"setka_64_made: play_third check: {e}")
 
         if fin in pairs_list:
             first_mesto = 1
@@ -23879,21 +23891,17 @@ class MainWindow(QMainWindow):
                             # ======== SCHEDULE ====                          
                                 ] + ts))
                             
-        # ==== смена заголовка титула в сетке если парные игры
+       # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
         if fin in pairs_list:
-            h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                leftIndent=200, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-            elements.append(Paragraph(f"{fin_title} Парный разряд. {gamer}", h2))
-        else:
-            if vid_turnira == "Личные":
-                h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                    leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-                elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
             else:
-                h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                    leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-                elements.append(Paragraph(f"{fin_title}. Командные соревнования. {gamer}", h2))
-    # ====
+                vid_razryada = "Парный разряд"
+    
+        h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         # добавил возможность парной сетки на 8
@@ -23917,13 +23925,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             short_name = "clear_8_full_net"  # имя для чистой сетки
             name_table_final = f"{short_name}.pdf"
@@ -23940,48 +23948,49 @@ class MainWindow(QMainWindow):
         """сетка на 8 с розыгрышем 1-3 место в pdf"""
         from reportlab.platypus import Table
         table = "setka_8"
-
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        sex = "M" if self.current_sex == "man" else "W"
-
-         # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
-  
+
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 10
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
- 
+        sex_mark = result[1]
+
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
         # ===== Проверяем, разыгрывается ли 3-е место =====
         play_third = True
         try:
             system_obj = System.get_or_none(
                 (System.title_id == self.current_title_id) &
-                (System.sex == self.current_sex) &
+                (System.sex == sex) &
                 (System.stage == fin)
             )
             if system_obj and (system_obj.no_game or "").strip() == "3":
                 play_third = False
         except Exception as e:
-            print(f"setka_16_made: play_third check: {e}")
-        
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            print(f"setka_64_made: play_third check: {e}")
 
         if fin in pairs_list:
             first_mesto = 1
@@ -24101,17 +24110,17 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 39), colors.blue),
                             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')
                             ] + ts))
-    # === надпись финала
-        # ==== смена заголовка титула в сетке если парные игры
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
         if fin in pairs_list:
-            h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                leftIndent=200, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-            elements.append(Paragraph(f"{fin_title} Парный разряд. {gamer}", h2))
-        else:
-            h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-            elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
+        h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         # добавил возможность паной сетки на 8
@@ -24132,13 +24141,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list:
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             short_name = "clear_8_net"  # имя для чистой сетки
             name_table_final = f"{short_name}.pdf"
@@ -24156,34 +24165,49 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_8_2"
 
+                # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        sex = "M" if self.current_sex == "man" else "W"
-
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
 
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 10
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-        vid_turnira = titles.vid_turnira
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
- 
+        sex_mark = result[1]
+
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
+        play_third = True
+        try:
+            system_obj = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.sex == sex) &
+                (System.stage == fin)
+            )
+            if system_obj and (system_obj.no_game or "").strip() == "3":
+                play_third = False
+        except Exception as e:
+            print(f"setka_8_made: play_third check: {e}")
 
         if fin in pairs_list:
             first_mesto = 1
@@ -24287,11 +24311,17 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 39), colors.blue),
                             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')
                             ] + ts))
-    # === надпись финала
-        h2 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
+        h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         znak = final.rfind("-")
@@ -24306,13 +24336,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             name_table_final = "clear_8_2_net.pdf"
 
@@ -24329,35 +24359,49 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
         table = "setka_16_full"
 
-        sex = "M" if self.current_sex == "man" else "W" 
-
+                # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
 
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 11
-
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-        vid_turnira = titles.vid_turnira
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
+        sex_mark = result[1]
 
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
+        play_third = True
+        try:
+            system_obj = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.sex == sex) &
+                (System.stage == fin)
+            )
+            if system_obj and (system_obj.no_game or "").strip() == "3":
+                play_third = False
+        except Exception as e:
+            print(f"setka_16_made: play_third check: {e}")
 
         if fin in pairs_list:
             first_mesto = 1
@@ -24507,11 +24551,17 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 68), colors.blue),
                             ('VALIGN', (0, 0), (-1, -1), 'TOP'), # TOP- вверху ячеки, MIDDLE - посередине, BOTTOM - внизу
                             ('VALIGN', (1, 0), (1, 32), 'BOTTOM')] + ts))
-    # === надпись финала
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         # добавил возможность парной сетки на 8
@@ -24534,13 +24584,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             short_name = "clear_16_full_net"  # имя для чистой сетки
             name_table_final = f"{short_name}.pdf"
@@ -24721,11 +24771,17 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 68), colors.blue)
                             # ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')
                             ] + ts))
-    # === надпись финала
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         znak = final.rfind("-")
@@ -24740,13 +24796,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             short_name = "clear_16_net"  # имя для чистой сетки
             name_table_final = f"{short_name}.pdf"
@@ -24763,36 +24819,49 @@ class MainWindow(QMainWindow):
         """сетка на 16_2 в pdf"""
         from reportlab.platypus import Table
         table = "setka_16_2"
-
-        sex = "M" if self.current_sex == "man" else "W" 
-                
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
 
         elements = []
-        data = []
         style = []
+        data = []
         column = ['']
         column_count = column * 11
-
-        # добавить в аргументы функции
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
-        vid_turnira = titles.vid_turnira
-
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
-    
+        sex_mark = result[1]
+
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == fin)).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            (System.stage == fin) &
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
+        play_third = True
+        try:
+            system_obj = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.sex == sex) &
+                (System.stage == fin)
+            )
+            if system_obj and (system_obj.no_game or "").strip() == "3":
+                play_third = False
+        except Exception as e:
+            print(f"setka_16_made: play_third check: {e}")
 
         if fin in pairs_list:
             first_mesto = 1
@@ -24935,11 +25004,17 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 40), colors.blue),
                             ('TEXTCOLOR', (0, 41), (0, 85), colors.brown),
                             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
-    # === надпись финала
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
         pv = A4
         znak = final.rfind("-")
@@ -24954,13 +25029,13 @@ class MainWindow(QMainWindow):
         if tds is not None:
             short_name = t_id.short_name_comp
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table.pdf"
             elif fin in pairs_list :
-                name_table_final = f"{short_name}_{sex}_double_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}.pdf"
             elif fin != "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}-final.pdf"                   
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final.pdf"                   
         else:
             name_table_final = "clear_16_2_net.pdf"
 
@@ -25213,12 +25288,19 @@ class MainWindow(QMainWindow):
                             ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                             ('VALIGN', (1, 0), (1, 64), 'BOTTOM')] + ts))
                             
-    # === надпись финала
+        # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
+
         pv = A4
         znak = final.rfind("-")
         f = final[:znak]
@@ -25257,11 +25339,15 @@ class MainWindow(QMainWindow):
 
         table = "setka_32"
 
+                # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
-        
-        sex = "M" if self.current_sex == "man" else "W"
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
@@ -25271,25 +25357,25 @@ class MainWindow(QMainWindow):
         data = []
         column = ['']
         column_count = column * 13
-
         final = fin
         titles = Title.select().where(Title.id == self.current_title_id).get()
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
+        sex_mark = result[1]
 
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
             (System.stage == fin) &
-            (System.sex == self.current_sex)
-            ).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
- # ===== Проверяем, разыгрывается ли 3-е место =====
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
         play_third = True
         try:
             system_obj = System.get_or_none(
                 (System.title_id == self.current_title_id) &
-                (System.sex == self.current_sex) &
+                (System.sex == sex) &
                 (System.stage == fin)
             )
             if system_obj and (system_obj.no_game or "").strip() == "3":
@@ -25411,12 +25497,19 @@ class MainWindow(QMainWindow):
                                     ('TEXTCOLOR', (0, 0), (0, 68), colors.blue),
                                     ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                     ('VALIGN', (1, 0), (1, 64), 'BOTTOM')] + ts))
-    # === надпись финала
+        # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====                         
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
+        # ==================================(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
         pv = A4
         znak = final.rfind("-")
         f = final[:znak]
@@ -25453,12 +25546,15 @@ class MainWindow(QMainWindow):
         """сетка на 32 (-2) с розыгрышем всех мест"""
         from reportlab.platypus import Table
         table = "setka_32_2"
+                # проверка на парные встречи
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
-        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]     
-
-        sex = "M" if self.current_sex == "man" else "W"
-
-        # Папка для сохранения
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
             os.makedirs(pdf_dir)
@@ -25467,20 +25563,32 @@ class MainWindow(QMainWindow):
         style = []
         data = []
         column = ['']
-        column_count = column * 15
+        column_count = column * 13
         final = fin
-
         titles = Title.select().where(Title.id == self.current_title_id).get()
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
+        sex_mark = result[1]
 
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
             (System.stage == fin) &
-            (System.sex == self.current_sex)
-            ).get()
-        max_pl = finals.max_player # максимальное число игроков в сетке
+            (System.sex == sex)
+        ).get()
+        max_pl = finals.max_player
+        # ===== Проверяем, разыгрывается ли 3-е место =====
+        play_third = True
+        try:
+            system_obj = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.sex == sex) &
+                (System.stage == fin)
+            )
+            if system_obj and (system_obj.no_game or "").strip() == "3":
+                play_third = False
+        except Exception as e:
+            print(f"setka_32_made: play_third check: {e}")
    
         strok = 207
         for i in range(0, strok):
@@ -25704,12 +25812,19 @@ class MainWindow(QMainWindow):
                             ('TEXTCOLOR', (0, 0), (0, 68), colors.blue),
                             ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                             ('VALIGN', (1, 0), (1, 64), 'BOTTOM')] + ts)) # ТЕКСТ В ЯЧЕЙКЕ ВЕРТИКАЛЬНО ПОДНЯТ ВВЕРХ C 1-М ПОСЕВОМ
-    # === надпись финала
+    # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+    
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))  # стиль параграфа (номера таблиц)
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
-    # ====                       
+                leftIndent=50, textColor=Color(1, 0, 1, 1))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
+    # ==================================
         pv = A4
         znak = final.rfind("-")
         f = final[:znak]
@@ -25749,9 +25864,14 @@ class MainWindow(QMainWindow):
         from reportlab.platypus import Table
 
         table = "setka_64"
+        # проверка на парные встречи
         pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
-        sex = self.vid_double_game()
-        # .sex = "M" if self.current_sex == "man" else "W"
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
 
         pdf_dir = "table_pdf"
         if not os.path.exists(pdf_dir):
@@ -25767,6 +25887,7 @@ class MainWindow(QMainWindow):
         sredi = titles.sredi
         result = self.gamer_on_title(sredi)
         gamer = result[0]
+        sex_mark = result[1]
 
         finals = System.select().where(
             (System.title_id == self.current_title_id) &
@@ -25820,10 +25941,8 @@ class MainWindow(QMainWindow):
         )
 
         # 1-е место — создаём матч 63 (за 1-2)
-        # data[59][8] = str((number_of_game - 2) * 1)  # 61
         data[59][8] = "A"  # 61
         data[60][10] = str(number_of_game)             # 63
-        # data[61][8] = str((number_of_game - 1) * 1)      # 62
         data[61][8] = "B"      # 62
         data[64][10] = str((number_of_game) * -1)  # -63
         if play_third:
@@ -25915,9 +26034,16 @@ class MainWindow(QMainWindow):
 
 
         # ================== СБОРКА ==================
+        vid_razryada = "Одиночный разряд"
+        if fin in pairs_list:
+            if fin == "Смешанные пары":
+                vid_razryada = "Смешанный парный разряд"
+            else:
+                vid_razryada = "Парный разряд"
+ 
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
                 leftIndent=50, textColor=Color(1, 0, 1, 1))
-        elements.append(Paragraph(f"{fin_title}. Одиночный разряд. {gamer}", h2))
+        elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
 
         # ================== СОХРАНЕНИЕ ==================
@@ -25928,13 +26054,13 @@ class MainWindow(QMainWindow):
 
         if tds is not None:
             if fin == "Одна таблица":
-                name_table_final = f"{short_name}_{sex}_one_table_64.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_one_table_64.pdf"
             elif fin in pairs_list:
-                name_table_final = f"{short_name}_{sex}_double_{f}_64.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_double_64.pdf"
             elif fin == "Суперфинал":
-                name_table_final = f"{short_name}_{sex}_{f}_64.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}_64.pdf"
             else:
-                name_table_final = f"{short_name}_{sex}_{f}-final_64.pdf"
+                name_table_final = f"{short_name}_{sex_mark}_{f}-final_64.pdf"
         else:
             name_table_final = "clear_64_net.pdf"
 

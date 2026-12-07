@@ -4089,11 +4089,11 @@ class ManualNetDrawDialog(QDialog):
         self.players = [p for p in self.players if p['player_id'] != player_data['player_id']]
         self.update_net_display()
 
-    def update_players_list(self):
-        self.players_list.clear()
-        for p in self.players:
-            item = PlayerItem(p)
-            self.players_list.addItem(item)
+    # def update_players_list(self):
+    #     self.players_list.clear()
+    #     for p in self.players:
+    #         item = PlayerItem(p)
+    #         self.players_list.addItem(item)
  
 class QuarterLineDelegate(QStyledItemDelegate):
     def __init__(self, parent=None, quarter_size=0, max_players=0):
