@@ -8462,6 +8462,8 @@ class MainWindow(QMainWindow):
             # отображение заголовка и информации в QListWidget
             self.change_label_ListWidget(index)
         elif index == 3:  # Пары
+            # скрываем фильтр соревнований      
+            self.filters_widget.setVisible(False)
             self.current_double_vid = self.get_current_double_vid()
             # Восстанавливаем режим
             if hasattr(self, 'doubles_mode') and self.doubles_mode == "results":
@@ -27130,16 +27132,24 @@ class MainWindow(QMainWindow):
         """окрашивает места в красный цвет"""
         b = 0
         style_color = []
+        # проверка на парные встречи
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
         # Получаем system_id для этапа
         system = System.get_or_none(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.stage == fin)
         )
 
         system = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.id == system.id)).get()
         flag = system.no_game
 
@@ -27459,10 +27469,18 @@ class MainWindow(QMainWindow):
         schedule_positions = {}
         schedule = {}
         flag = 0
+        # проверка на парные встречи
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
         # == НАХОДИТ КАКАЯ СЕТКА (-2) ИЛИ НЕТ ====
         systems = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.stage == fin)).get()
         type_table = systems.type_table
         if type_table == "Олимпийская (минус 2)":
@@ -27495,16 +27513,24 @@ class MainWindow(QMainWindow):
         """ищет cтроку в таблице -Result- по номеру встречи"""
         schedule_dict = {}
         schedule_list = []
+        # проверка на парные встречи
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        is_pairs = fin in pairs_list
+        # одиночки → man / woman
+        if is_pairs:
+            sex = self.get_current_double_vid()   # или self.vid_double_game()
+        else:
+            sex = self.current_sex
         # Получаем system_id для этапа
         system = System.get_or_none(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.stage == fin)
         )
 
         results = Result.select().where(
             (Result.title_id == self.current_title_id) &
-            (Result.sex == self.current_sex) &
+            (Result.sex == sex) &
             (Result.system_id == system.id))
 
         if results:
