@@ -454,22 +454,6 @@ class MainWindow(QMainWindow):
         self.patronymics_list = [(p.id, p.patronymic, p.sex) for p in Patronymic.select().order_by(Patronymic.patronymic)]
         self.regions_list = [(r.id, r.region) for r in Region.select().order_by(Region.region)]
     
-    # def load_referees_list(self):
-    #     """Загрузка списка судей из БД"""
-    #     try:
-    #         from models import Referee
-    #         referees = Referee.select().order_by(Referee.family)
-    #         self.referees_list = [(r.id, r.family, r.category) for r in referees]
-    #     except:
-    #         # Тестовые данные
-    #         self.referees_list = [
-    #             (1, "Иванов И.И.", "ВК"),
-    #             (2, "Петров П.П.", "1К"),
-    #             (3, "Сидоров С.С.", "2К"),
-    #             (4, "Кузнецова А.А.", "1К"),
-    #             (5, "Смирнова Е.В.", "ВК"),
-    #         ]
-    
     def load_titles_list(self):
         """Загрузка списка соревнований в QListWidget"""
         self.list_widget.clear()
@@ -645,94 +629,7 @@ class MainWindow(QMainWindow):
         self.seeding_info_label = QLabel("🎯 Посев игроков: 0 из 0 (0 осталось)")
         self.seeding_info_label.setStyleSheet("font-size: 11px; padding: 5px; background-color: #e0e0e0; border-radius: 3px;")
         left_layout.addWidget(self.seeding_info_label)
-# # поиск парного игрока
-#         # ═════ Поиск игрока в парах (вкладка «Пары» → режим «Список») ═════
-#         self.doubles_search_widget = QGroupBox("🔍 Поиск игрока в парах")
-#         self.doubles_search_widget.setStyleSheet("""
-#             QGroupBox {
-#                 font-weight: bold;
-#                 font-size: 12px;
-#                 border: 1px solid #4CAF50;
-#                 border-radius: 5px;
-#                 margin-top: 8px;
-#                 padding-top: 8px;
-#             }
-#             QGroupBox::title {
-#                 color: #4CAF50;
-#                 subcontrol-origin: margin;
-#                 left: 10px;
-#                 padding: 0 5px;
-#             }
-#         """)
-#         _dbl_search_layout = QVBoxLayout(self.doubles_search_widget)
-#         _dbl_search_layout.setSpacing(6)
-#         _dbl_search_layout.setContentsMargins(8, 12, 8, 8)
 
-#         self.doubles_player_search_edit = QLineEdit()
-#         self.doubles_player_search_edit.setPlaceholderText("ФИО игрока или регион...")
-#         self.doubles_player_search_edit.setClearButtonEnabled(True)
-#         self.doubles_player_search_edit.setStyleSheet("""
-#             QLineEdit {
-#                 padding: 6px 8px;
-#                 font-size: 12px;
-#                 border: 1px solid #ccc;
-#                 border-radius: 4px;
-#                 background: white;
-#             }
-#             QLineEdit:focus { border: 1px solid #4CAF50; }
-#         """)
-#         self.doubles_player_search_edit.textChanged.connect(
-#             self.on_doubles_player_search_changed
-#         )
-#         self.doubles_player_search_edit.returnPressed.connect(
-#             self.scroll_to_first_doubles_match
-#         )
-#         _dbl_search_layout.addWidget(self.doubles_player_search_edit)
-
-#         # Строка «Найдено: N  •  K из N»
-#         self.doubles_search_info_label = QLabel("")
-#         self.doubles_search_info_label.setStyleSheet(
-#             "font-size: 11px; color: #666; padding: 2px;"
-#         )
-#         self.doubles_search_info_label.setWordWrap(True)
-#         _dbl_search_layout.addWidget(self.doubles_search_info_label)
-
-#         # Кнопки навигации по найденным
-#         _nav_layout = QHBoxLayout()
-#         _nav_layout.setSpacing(4)
-
-#         self.dbl_search_prev_btn = QPushButton("◀")
-#         self.dbl_search_prev_btn.setToolTip("Предыдущий найденный")
-#         self.dbl_search_prev_btn.setMaximumWidth(35)
-#         self.dbl_search_prev_btn.setEnabled(False)
-#         self.dbl_search_prev_btn.clicked.connect(
-#             lambda: self.navigate_doubles_search(-1)
-#         )
-#         _nav_layout.addWidget(self.dbl_search_prev_btn)
-
-#         self.dbl_search_next_btn = QPushButton("▶")
-#         self.dbl_search_next_btn.setToolTip("Следующий найденный")
-#         self.dbl_search_next_btn.setMaximumWidth(35)
-#         self.dbl_search_next_btn.setEnabled(False)
-#         self.dbl_search_next_btn.clicked.connect(
-#             lambda: self.navigate_doubles_search(1)
-#         )
-#         _nav_layout.addWidget(self.dbl_search_next_btn)
-
-#         _clear_btn = QPushButton("✕ Очистить")
-#         _clear_btn.clicked.connect(self.clear_doubles_player_search)
-#         _nav_layout.addWidget(_clear_btn, 1)
-
-#         _dbl_search_layout.addLayout(_nav_layout)
-
-#         # По умолчанию скрыт — покажется через update_doubles_search_visibility()
-#         self.doubles_search_widget.setVisible(False)
-#         left_layout.addWidget(self.doubles_search_widget)
-
-#         # Состояние поиска
-#         self._doubles_search_matches: List[int] = []
-#         self._doubles_search_cursor: int = 0
-# ==============
         # Разделитель
         line2 = QFrame()
         line2.setFrameShape(QFrame.HLine)
@@ -5840,13 +5737,169 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"on_no_third_place_pairs_changed: {e}")
 
+    # def create_participants_tab(self):
+    #     """Вкладка участников - с поиском по спискам и автодополнением"""
+    #     tab_widget = QWidget()
+    #     main_layout = QVBoxLayout(tab_widget)
+    #     main_layout.setSpacing(3)
+    #     main_layout.setContentsMargins(3, 3, 3, 3)
+        
+    #     # Стиль для полей ввода
+    #     input_style = """
+    #         QLineEdit, QDateEdit, QComboBox {
+    #             max-height: 26px;
+    #             min-height: 24px;
+    #             padding: 2px 4px;
+    #             font-size: 14px;
+    #             border: 1px solid #ccc;
+    #             border-radius: 3px;
+    #         }
+    #         QLabel {
+    #             font-size: 10px;
+    #             font-weight: bold;
+    #         }
+    #     """
+        
+    #     form_widget = QWidget()
+    #     form_widget.setMaximumHeight(350)
+    #     form_layout = QGridLayout(form_widget)
+    #     form_layout.setSpacing(4)
+    #     form_layout.setContentsMargins(4, 4, 4, 4)
+        
+    #     # Ряд 1: ФИО
+    #     label_fio = QLabel("ФИО:")
+    #     label_fio.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_fio, 0, 0)
+        
+    #     self.fio_edit = QLineEdit()
+    #     self.fio_edit.setPlaceholderText("Введите фамилию для поиска...")
+    #     self.fio_edit.setStyleSheet(input_style)
+    #     self.fio_edit.textChanged.connect(self.on_fio_text_changed)
+    #     self.fio_edit.returnPressed.connect(self.on_fio_enter_pressed)
+    #     form_layout.addWidget(self.fio_edit, 0, 1, 1, 9)
+        
+    #     # Ряд 2: Отчество (с автодополнением)
+    #     label_patronymic = QLabel("Отчество:")
+    #     label_patronymic.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_patronymic, 1, 0)
+        
+    #     self.patronymic_edit = QLineEdit()
+    #     self.patronymic_edit.setPlaceholderText("Иванович")
+    #     self.patronymic_edit.setStyleSheet(input_style)
+    #     self.patronymic_edit.textChanged.connect(self.on_patronymic_text_changed)
+    #     self.patronymic_edit.returnPressed.connect(self.on_patronymic_enter_pressed)
+    #     form_layout.addWidget(self.patronymic_edit, 1, 1, 1, 3)
+        
+    #     # Создаем QCompleter для отчества
+    #     self.patronymic_completer = QCompleter()
+    #     self.patronymic_completer.setCaseSensitivity(Qt.CaseInsensitive)
+    #     self.patronymic_completer.setFilterMode(Qt.MatchStartsWith)
+    #     self.patronymic_completer.setCompletionMode(QCompleter.PopupCompletion)
+    #     self.patronymic_edit.setCompleter(self.patronymic_completer)
+        
+    #     # Ряд 3: Дата рождения
+    #     label_birth = QLabel("Дата рожд.:")
+    #     label_birth.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_birth, 1, 4)
+        
+    #     self.birth_date_edit = QLineEdit()
+    #     self.birth_date_edit.setPlaceholderText("ДД.ММ.ГГГГ")
+    #     self.birth_date_edit.setInputMask("99.99.9999")
+    #     self.birth_date_edit.setStyleSheet(input_style)
+    #     self.birth_date_edit.returnPressed.connect(self.on_birth_date_enter_pressed)
+    #     form_layout.addWidget(self.birth_date_edit, 1, 5, 1, 2)
+        
+    #     # Рейтинг
+    #     label_rank = QLabel("Рейт.:")
+    #     label_rank.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_rank, 1, 7)
+    #     self.rank_edit = QLineEdit()
+    #     self.rank_edit.setText("0")
+    #     self.rank_edit.setMaximumWidth(60)
+    #     self.rank_edit.setStyleSheet(input_style)
+    #     self.rank_edit.setReadOnly(True)
+    #     form_layout.addWidget(self.rank_edit, 1, 8)
+        
+    #     # Ряд 4: Город
+    #     label_city = QLabel("Город:")
+    #     label_city.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_city, 3, 0)
+        
+    #     self.city_edit = QLineEdit()
+    #     self.city_edit.setPlaceholderText("Москва")
+    #     self.city_edit.setStyleSheet(input_style)
+    #     self.city_edit.textChanged.connect(self.on_city_text_changed)
+    #     self.city_edit.returnPressed.connect(self.on_city_enter_pressed)
+    #     form_layout.addWidget(self.city_edit, 3, 1, 1, 4)
+        
+    #     # Создаем QCompleter для города
+    #     self.city_completer = QCompleter()
+    #     self.city_completer.setCaseSensitivity(Qt.CaseInsensitive)
+    #     self.city_completer.setFilterMode(Qt.MatchStartsWith)
+    #     self.city_completer.setCompletionMode(QCompleter.PopupCompletion)
+    #     self.city_edit.setCompleter(self.city_completer)
+        
+    #     # Регион (ComboBox)
+    #     label_region = QLabel("Регион:")
+    #     label_region.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_region, 3, 5)
+        
+    #     self.region_combo = QComboBox()
+    #     self.region_combo.setStyleSheet(input_style)
+    #     self.load_regions()
+    #     self.region_combo.currentIndexChanged.connect(self.on_region_changed)
+    #     form_layout.addWidget(self.region_combo, 3, 6, 1, 4)
+        
+    #     # Ряд 5: Разряд, Тренеры, Пол
+    #     razryad_list = ["б/р", "3-юн", "2-юн", "1-юн", "3-р", "2-р", "1-р", "КМС", "МС", "МСМК"]
+    #     label_razryad = QLabel("Разряд:")
+    #     label_razryad.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_razryad, 5, 0)
+    #     self.razryad_combo = QComboBox()
+    #     self.razryad_combo.addItems(razryad_list)
+    #     self.razryad_combo.setStyleSheet(input_style)
+    #     self.razryad_combo.currentIndexChanged.connect(self.on_razryad_changed)
+    #     form_layout.addWidget(self.razryad_combo, 5, 1)
+        
+    #     label_coach = QLabel("Тренер:")
+    #     label_coach.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_coach, 5, 2)
+        
+    #     self.coach_edit = QLineEdit()
+    #     self.coach_edit.setPlaceholderText("Иванов И.И.")
+    #     self.coach_edit.setStyleSheet(input_style)
+    #     self.coach_edit.textChanged.connect(self.on_coach_text_changed)
+    #     self.coach_edit.returnPressed.connect(self.on_coach_enter_pressed)
+    #     form_layout.addWidget(self.coach_edit, 5, 3, 1, 5)
+        
+    #     # Создаем QCompleter для тренера
+    #     self.coach_completer = QCompleter()
+    #     self.coach_completer.setCaseSensitivity(Qt.CaseInsensitive)
+    #     self.coach_completer.setFilterMode(Qt.MatchStartsWith)
+    #     self.coach_completer.setCompletionMode(QCompleter.PopupCompletion)
+    #     self.coach_edit.setCompleter(self.coach_completer)
+        
+    #     label_sex = QLabel("Пол:")
+    #     label_sex.setStyleSheet("font-weight: bold; font-size: 10px;")
+    #     form_layout.addWidget(label_sex, 5, 8)
+    #     self.sex_combo = QComboBox()
+    #     self.sex_combo.addItems(["Мужской", "Женский"])
+    #     self.sex_combo.setStyleSheet(input_style)
+    #     self.sex_combo.currentIndexChanged.connect(self.on_sex_changed)
+    #     form_layout.addWidget(self.sex_combo, 5, 9)
+        
+    #     main_layout.addWidget(form_widget)
+    #     main_layout.addStretch()
+        
+    #     return tab_widget
+
     def create_participants_tab(self):
         """Вкладка участников - с поиском по спискам и автодополнением"""
         tab_widget = QWidget()
         main_layout = QVBoxLayout(tab_widget)
         main_layout.setSpacing(3)
         main_layout.setContentsMargins(3, 3, 3, 3)
-        
+
         # Стиль для полей ввода
         input_style = """
             QLineEdit, QDateEdit, QComboBox {
@@ -5862,56 +5915,56 @@ class MainWindow(QMainWindow):
                 font-weight: bold;
             }
         """
-        
+
         form_widget = QWidget()
         form_widget.setMaximumHeight(350)
         form_layout = QGridLayout(form_widget)
         form_layout.setSpacing(4)
         form_layout.setContentsMargins(4, 4, 4, 4)
-        
+
         # Ряд 1: ФИО
         label_fio = QLabel("ФИО:")
         label_fio.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_fio, 0, 0)
-        
+
         self.fio_edit = QLineEdit()
         self.fio_edit.setPlaceholderText("Введите фамилию для поиска...")
         self.fio_edit.setStyleSheet(input_style)
         self.fio_edit.textChanged.connect(self.on_fio_text_changed)
         self.fio_edit.returnPressed.connect(self.on_fio_enter_pressed)
-        form_layout.addWidget(self.fio_edit, 0, 1, 1, 9)
-        
+        form_layout.addWidget(self.fio_edit, 0, 1, 1, 11)
+
         # Ряд 2: Отчество (с автодополнением)
         label_patronymic = QLabel("Отчество:")
         label_patronymic.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_patronymic, 1, 0)
-        
+
         self.patronymic_edit = QLineEdit()
         self.patronymic_edit.setPlaceholderText("Иванович")
         self.patronymic_edit.setStyleSheet(input_style)
         self.patronymic_edit.textChanged.connect(self.on_patronymic_text_changed)
         self.patronymic_edit.returnPressed.connect(self.on_patronymic_enter_pressed)
         form_layout.addWidget(self.patronymic_edit, 1, 1, 1, 3)
-        
+
         # Создаем QCompleter для отчества
         self.patronymic_completer = QCompleter()
         self.patronymic_completer.setCaseSensitivity(Qt.CaseInsensitive)
         self.patronymic_completer.setFilterMode(Qt.MatchStartsWith)
         self.patronymic_completer.setCompletionMode(QCompleter.PopupCompletion)
         self.patronymic_edit.setCompleter(self.patronymic_completer)
-        
+
         # Ряд 3: Дата рождения
         label_birth = QLabel("Дата рожд.:")
         label_birth.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_birth, 1, 4)
-        
+
         self.birth_date_edit = QLineEdit()
         self.birth_date_edit.setPlaceholderText("ДД.ММ.ГГГГ")
         self.birth_date_edit.setInputMask("99.99.9999")
         self.birth_date_edit.setStyleSheet(input_style)
         self.birth_date_edit.returnPressed.connect(self.on_birth_date_enter_pressed)
         form_layout.addWidget(self.birth_date_edit, 1, 5, 1, 2)
-        
+
         # Рейтинг
         label_rank = QLabel("Рейт.:")
         label_rank.setStyleSheet("font-weight: bold; font-size: 10px;")
@@ -5922,37 +5975,54 @@ class MainWindow(QMainWindow):
         self.rank_edit.setStyleSheet(input_style)
         self.rank_edit.setReadOnly(True)
         form_layout.addWidget(self.rank_edit, 1, 8)
-        
+
+        # ─── NEW: Вид участия (рядом с рейтингом) ───
+        label_participation = QLabel("Вид участия:")
+        label_participation.setStyleSheet("font-weight: bold; font-size: 10px;")
+        form_layout.addWidget(label_participation, 1, 9)
+
+        self.only_pairs_combo = QComboBox()
+        self.only_pairs_combo.addItem("Одиночный",   False)   # userData = only_pairs
+        self.only_pairs_combo.addItem("Только пары", True)
+        self.only_pairs_combo.setCurrentIndex(0)
+        self.only_pairs_combo.setStyleSheet(input_style)
+        self.only_pairs_combo.setToolTip(
+            "«Только пары» — участник не попадает в жеребьёвку одиночного разряда, "
+            "но виден в общем списке участников и участвует в парном разряде."
+        )
+        form_layout.addWidget(self.only_pairs_combo, 1, 10, 1, 2)
+        # ───────────────────────────────────────────
+
         # Ряд 4: Город
         label_city = QLabel("Город:")
         label_city.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_city, 3, 0)
-        
+
         self.city_edit = QLineEdit()
         self.city_edit.setPlaceholderText("Москва")
         self.city_edit.setStyleSheet(input_style)
         self.city_edit.textChanged.connect(self.on_city_text_changed)
         self.city_edit.returnPressed.connect(self.on_city_enter_pressed)
         form_layout.addWidget(self.city_edit, 3, 1, 1, 4)
-        
+
         # Создаем QCompleter для города
         self.city_completer = QCompleter()
         self.city_completer.setCaseSensitivity(Qt.CaseInsensitive)
         self.city_completer.setFilterMode(Qt.MatchStartsWith)
         self.city_completer.setCompletionMode(QCompleter.PopupCompletion)
         self.city_edit.setCompleter(self.city_completer)
-        
+
         # Регион (ComboBox)
         label_region = QLabel("Регион:")
         label_region.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_region, 3, 5)
-        
+
         self.region_combo = QComboBox()
         self.region_combo.setStyleSheet(input_style)
         self.load_regions()
         self.region_combo.currentIndexChanged.connect(self.on_region_changed)
-        form_layout.addWidget(self.region_combo, 3, 6, 1, 4)
-        
+        form_layout.addWidget(self.region_combo, 3, 6, 1, 6)
+
         # Ряд 5: Разряд, Тренеры, Пол
         razryad_list = ["б/р", "3-юн", "2-юн", "1-юн", "3-р", "2-р", "1-р", "КМС", "МС", "МСМК"]
         label_razryad = QLabel("Разряд:")
@@ -5963,25 +6033,25 @@ class MainWindow(QMainWindow):
         self.razryad_combo.setStyleSheet(input_style)
         self.razryad_combo.currentIndexChanged.connect(self.on_razryad_changed)
         form_layout.addWidget(self.razryad_combo, 5, 1)
-        
+
         label_coach = QLabel("Тренер:")
         label_coach.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_coach, 5, 2)
-        
+
         self.coach_edit = QLineEdit()
         self.coach_edit.setPlaceholderText("Иванов И.И.")
         self.coach_edit.setStyleSheet(input_style)
         self.coach_edit.textChanged.connect(self.on_coach_text_changed)
         self.coach_edit.returnPressed.connect(self.on_coach_enter_pressed)
         form_layout.addWidget(self.coach_edit, 5, 3, 1, 5)
-        
+
         # Создаем QCompleter для тренера
         self.coach_completer = QCompleter()
         self.coach_completer.setCaseSensitivity(Qt.CaseInsensitive)
         self.coach_completer.setFilterMode(Qt.MatchStartsWith)
         self.coach_completer.setCompletionMode(QCompleter.PopupCompletion)
         self.coach_edit.setCompleter(self.coach_completer)
-        
+
         label_sex = QLabel("Пол:")
         label_sex.setStyleSheet("font-weight: bold; font-size: 10px;")
         form_layout.addWidget(label_sex, 5, 8)
@@ -5989,11 +6059,11 @@ class MainWindow(QMainWindow):
         self.sex_combo.addItems(["Мужской", "Женский"])
         self.sex_combo.setStyleSheet(input_style)
         self.sex_combo.currentIndexChanged.connect(self.on_sex_changed)
-        form_layout.addWidget(self.sex_combo, 5, 9)
-        
+        form_layout.addWidget(self.sex_combo, 5, 9, 1, 3)
+
         main_layout.addWidget(form_widget)
         main_layout.addStretch()
-        
+
         return tab_widget
 
     def create_title_tab(self):
@@ -9647,7 +9717,6 @@ class MainWindow(QMainWindow):
             player = Player.get_by_id(player_id)
 
             # Заполняем форму
-            # self.fio_edit.setText(player.fio or player.player or "")
             self.fio_edit.setText(player.player or "")
             patronymic_text = ""
             if player.patronymic_id:
@@ -9673,7 +9742,12 @@ class MainWindow(QMainWindow):
             if player.bday and isinstance(player.bday, date):
                 self.birth_date_edit.setText(player.bday.strftime("%d.%m.%Y"))
             self.sex_combo.setCurrentIndex(0 if player.sex == "man" else 1)
-
+            # ========
+            # ─── NEW: вид участия ───
+            only_pairs_val = bool(getattr(player, 'only_pairs', False))
+            idx_only = self.only_pairs_combo.findData(only_pairs_val)
+            self.only_pairs_combo.setCurrentIndex(idx_only if idx_only >= 0 else 0)
+            # ───────────────────────
             # Входим в режим редактирования
             self.editing_player_id = player_id
             self.is_editing_mode = True
@@ -9690,38 +9764,224 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Ошибка: {str(e)}")
 # ===================
+#     def save_edited_player(self):
+#         """Сохранение отредактированного участника"""
+#         if not hasattr(self, 'editing_player_id') or not self.editing_player_id:
+#             QMessageBox.warning(self, "Ошибка", "Нет выбранного участника для редактирования")
+#             return
+#             # вариант отчество
+#         otc = self.patronymic_edit.text().strip()
+#         fio_input = self.fio_edit.text().strip()
+#         fio_input = f"{self.fio_edit.text().strip()} {otc}"
+#         # ===========================
+#         if not fio_input:
+#             QMessageBox.warning(self, "Ошибка", "Введите ФИО участника")
+#             return
+        
+#         city = self.city_edit.text().strip()
+#         if not city:
+#             QMessageBox.warning(self, "Ошибка", "Введите город участника")
+#             return
+        
+#         # Получаем старые данные для обновления связанных таблиц
+#         old_player = Player.get_by_id(self.editing_player_id)
+#         old_fio_city = old_player.fio_city if old_player.fio_city else self.format_fio_city(old_player.fio, old_player.city)
+        
+#         # Форматируем ФИО
+#         player_name, full_name = self.format_player_name(fio_input)
+#         fio_city = self.format_fio_city(fio_input, city)
+        
+#         # Отображаем в поле ввода правильный формат
+#         self.fio_edit.setText(full_name)
+        
+#         # Если регион не выбран, пытаемся найти по городу
+#         city_obj = City.get_or_none(City.city == city)
+
+#         if city_obj and city_obj.region_id:
+#             region_obj = Region.get_or_none(Region.id == city_obj.region_id)
+#             if region_obj:
+#                 region = region_obj.region
+#                 self.region_combo.setCurrentText(region)
+        
+#         if not region:
+#             QMessageBox.warning(self, "Ошибка", "Введите регион участника")
+#             return
+        
+#         patronymic_text = self.patronymic_edit.text().strip()
+#         region = self.region_combo.currentText()
+#         coach_text = self.coach_edit.text().strip()
+#         rank_text = self.rank_edit.text().strip()
+        
+#         if not rank_text:
+#             QMessageBox.warning(self, "Ошибка", "Введите рейтинг участника")
+#             return
+        
+#         try:
+#             rank = int(rank_text)
+#         except:
+#             QMessageBox.warning(self, "Ошибка", "Рейтинг должен быть числом")
+#             return
+        
+#         birth_date = self.parse_birth_date(self.birth_date_edit.text())
+#         if not birth_date:
+#             QMessageBox.warning(self, "Ошибка", "Введите корректную дату рождения")
+#             return
+        
+#         # Получаем дату начала соревнования
+#         title = Title.get_by_id(self.current_title_id)
+#         competition_start_date = title.data_start
+#         current_date = QDate.currentDate().toPyDate()
+        
+#         # Проверяем возраст участника
+#         age_check_result = self.check_player_age(birth_date, competition_start_date, title.vozrast)
+        
+#         if age_check_result == "too_young":
+#             QMessageBox.warning(self, "Ошибка", 
+#                             f"Игроку нет 8 лет на дату начала соревнования ({competition_start_date.strftime('%d.%m.%Y')}).")
+#             return
+#         elif age_check_result == "too_old":
+#             QMessageBox.warning(self, "Ошибка", 
+#                             f"Игрок превышает возрастное ограничение ({title.vozrast}).")
+#             return
+        
+#         # Определяем статус заявки
+#         if current_date == competition_start_date:
+#             application_status = "основная"
+#         else:
+#             application_status = "предварительная"
+        
+#         sex = "woman" if self.sex_combo.currentText() == "Женский" else "man"
+#         razryad = self.razryad_combo.currentText()
+            
+#         # Преобразуем отчество в ID
+#         patronymic_id = None
+#         if patronymic_text and patronymic_text != "-":
+#             patronymic, created = Patronymic.get_or_create(
+#                 patronymic=patronymic_text,
+#                 defaults={'sex': "w" if sex == "woman" else "m"}
+#             )
+#             patronymic_id = patronymic.id
+        
+#         # Преобразуем тренера в ID
+#         coach_id = None
+#         if coach_text and coach_text != "-":
+#             coach, created = Coach.get_or_create(coach=coach_text)
+#             coach_id = coach.id
+
+# # =======================
+#         try:
+#             with db.atomic():  # Транзакция для целостности
+#                 # Обновляем Player
+#                 update_data = {
+#                     'player': player_name,
+#                     'fio': full_name,
+#                     'fio_city': fio_city,
+#                     'bday': birth_date,
+#                     'rank': rank,
+#                     'city': city,
+#                     'region': region,
+#                     'razryad': razryad,
+#                     'sex': sex,
+#                     'application': application_status,
+#                     'patronymic_id': patronymic_id,
+#                     'coach_id': coach_id,
+#                     'mesto': old_player.mesto
+#                 }
+                
+#                 query = Player.update(**update_data).where(Player.id == self.editing_player_id)
+#                 query.execute()
+                
+#                 # Если изменился город или ФИО, обновляем связанные таблицы
+#                 if old_fio_city != fio_city:
+#                     self._update_player_related_data(old_fio_city, fio_city, self.editing_player_id)
+                
+#                 # Синхронизация с Players_full
+#                 players_full_data = {
+#                     'player': player_name,
+#                     'bday': birth_date,
+#                     'city': city,
+#                     'region': region,
+#                     'razryad': razryad,
+#                     'coach_id': coach_id,
+#                     'patronymic_id': patronymic_id,
+#                     'sex': sex
+#                 }
+#                 self.sync_with_players_full(players_full_data)
+            
+#             # --- Выходим из режима редактирования ---
+#             self.is_editing_mode = False
+#             self._update_edit_button_text(False)
+#             self._set_form_editable(False)
+                    
+#             QMessageBox.information(self, "Успех", 
+#                 "Данные участника успешно обновлены\n"
+#                 f"ФИО: {full_name}\n"
+#                 f"Город: {city}\n"
+#                 f"Регион: {region}")
+            
+#             # Очищаем форму и сбрасываем ID редактирования
+#             self.clear_participant_form()
+#             delattr(self, 'editing_player_id')
+
+#             # Перезагружаем таблицу
+#             self.load_participants_for_title()
+
+#             # ===== 2209==
+#             # --- СБРОС РЕЖИМА РЕДАКТИРОВАНИЯ ---
+#             self.is_editing_mode = False
+#             self._update_edit_button_text(False)
+#             self._set_form_editable(True)  # форма снова доступна для ввода
+#             self.editing_player_id = None
+
+#             # Очищаем форму и сбрасываем заголовок
+#             self.clear_participant_form()
+
+#             # Перезагружаем таблицу
+#             self.load_participants_for_title()
+
+#             QMessageBox.information(self, "Успех", "Данные участника обновлены")
+#             # ==================
+            
+#         except Exception as e:
+#             QMessageBox.critical(self, "Ошибка", f"Не удалось сохранить изменения: {str(e)}")
+#             import traceback
+#             traceback.print_exc()
+
     def save_edited_player(self):
         """Сохранение отредактированного участника"""
         if not hasattr(self, 'editing_player_id') or not self.editing_player_id:
             QMessageBox.warning(self, "Ошибка", "Нет выбранного участника для редактирования")
             return
-            # вариант отчество
+
+        # вариант отчество
         otc = self.patronymic_edit.text().strip()
         fio_input = self.fio_edit.text().strip()
         fio_input = f"{self.fio_edit.text().strip()} {otc}"
-        # ===========================
-        # fio_input = self.fio_edit.text().strip()
-        if not fio_input:
+
+        if not fio_input.strip():
             QMessageBox.warning(self, "Ошибка", "Введите ФИО участника")
             return
-        
+
         city = self.city_edit.text().strip()
         if not city:
             QMessageBox.warning(self, "Ошибка", "Введите город участника")
             return
-        
+
         # Получаем старые данные для обновления связанных таблиц
         old_player = Player.get_by_id(self.editing_player_id)
-        old_fio_city = old_player.fio_city if old_player.fio_city else self.format_fio_city(old_player.fio, old_player.city)
-        
+        old_fio_city = (old_player.fio_city
+                        if old_player.fio_city
+                        else self.format_fio_city(old_player.fio, old_player.city))
+
         # Форматируем ФИО
         player_name, full_name = self.format_player_name(fio_input)
         fio_city = self.format_fio_city(fio_input, city)
-        
+
         # Отображаем в поле ввода правильный формат
         self.fio_edit.setText(full_name)
-        
-        # Если регион не выбран, пытаемся найти по городу
+
+        # Регион: если не выбран — пытаемся найти по городу
+        region = self.region_combo.currentText()          # читаем ДО поиска
         city_obj = City.get_or_none(City.city == city)
 
         if city_obj and city_obj.region_id:
@@ -9729,58 +9989,61 @@ class MainWindow(QMainWindow):
             if region_obj:
                 region = region_obj.region
                 self.region_combo.setCurrentText(region)
-        
+
         if not region:
             QMessageBox.warning(self, "Ошибка", "Введите регион участника")
             return
-        
+
         patronymic_text = self.patronymic_edit.text().strip()
-        region = self.region_combo.currentText()
         coach_text = self.coach_edit.text().strip()
         rank_text = self.rank_edit.text().strip()
-        
+
         if not rank_text:
             QMessageBox.warning(self, "Ошибка", "Введите рейтинг участника")
             return
-        
+
         try:
             rank = int(rank_text)
         except:
             QMessageBox.warning(self, "Ошибка", "Рейтинг должен быть числом")
             return
-        
+
         birth_date = self.parse_birth_date(self.birth_date_edit.text())
         if not birth_date:
             QMessageBox.warning(self, "Ошибка", "Введите корректную дату рождения")
             return
-        
-        # Получаем дату начала соревнования
+
+        # Даты соревнования
         title = Title.get_by_id(self.current_title_id)
         competition_start_date = title.data_start
         current_date = QDate.currentDate().toPyDate()
-        
-        # Проверяем возраст участника
+
+        # Проверяем возраст
         age_check_result = self.check_player_age(birth_date, competition_start_date, title.vozrast)
-        
+
         if age_check_result == "too_young":
-            QMessageBox.warning(self, "Ошибка", 
+            QMessageBox.warning(self, "Ошибка",
                             f"Игроку нет 8 лет на дату начала соревнования ({competition_start_date.strftime('%d.%m.%Y')}).")
             return
         elif age_check_result == "too_old":
-            QMessageBox.warning(self, "Ошибка", 
+            QMessageBox.warning(self, "Ошибка",
                             f"Игрок превышает возрастное ограничение ({title.vozrast}).")
             return
-        
+
         # Определяем статус заявки
         if current_date == competition_start_date:
             application_status = "основная"
         else:
             application_status = "предварительная"
-        
+
         sex = "woman" if self.sex_combo.currentText() == "Женский" else "man"
         razryad = self.razryad_combo.currentText()
-            
-        # Преобразуем отчество в ID
+
+        # ─── NEW: вид участия ───
+        only_pairs = bool(self.only_pairs_combo.currentData())
+        # ───────────────────────
+
+        # Отчество → ID
         patronymic_id = None
         if patronymic_text and patronymic_text != "-":
             patronymic, created = Patronymic.get_or_create(
@@ -9788,16 +10051,15 @@ class MainWindow(QMainWindow):
                 defaults={'sex': "w" if sex == "woman" else "m"}
             )
             patronymic_id = patronymic.id
-        
-        # Преобразуем тренера в ID
+
+        # Тренер → ID
         coach_id = None
         if coach_text and coach_text != "-":
             coach, created = Coach.get_or_create(coach=coach_text)
             coach_id = coach.id
-# =======================
+
         try:
             with db.atomic():  # Транзакция для целостности
-                # Обновляем Player
                 update_data = {
                     'player': player_name,
                     'fio': full_name,
@@ -9811,16 +10073,20 @@ class MainWindow(QMainWindow):
                     'application': application_status,
                     'patronymic_id': patronymic_id,
                     'coach_id': coach_id,
-                    'mesto': old_player.mesto
+                    'mesto': old_player.mesto,
+                    'only_pairs': only_pairs,             # ← NEW
                 }
-                
-                query = Player.update(**update_data).where(Player.id == self.editing_player_id)
-                query.execute()
-                
-                # Если изменился город или ФИО, обновляем связанные таблицы
+
+                (Player.update(**update_data)
+                    .where(Player.id == self.editing_player_id)
+                    .execute())
+
+                # Если изменился город или ФИО — обновляем связанные таблицы
                 if old_fio_city != fio_city:
-                    self._update_player_related_data(old_fio_city, fio_city, self.editing_player_id)
-                
+                    self._update_player_related_data(
+                        old_fio_city, fio_city, self.editing_player_id
+                    )
+
                 # Синхронизация с Players_full
                 players_full_data = {
                     'player': player_name,
@@ -9833,41 +10099,30 @@ class MainWindow(QMainWindow):
                     'sex': sex
                 }
                 self.sync_with_players_full(players_full_data)
-            
-            # --- Выходим из режима редактирования ---
+
+            # ─── Выход из режима редактирования ───
             self.is_editing_mode = False
+            self.editing_player_id = None
             self._update_edit_button_text(False)
-            self._set_form_editable(False)
-                    
-            QMessageBox.information(self, "Успех", 
-                "Данные участника успешно обновлены\n"
+            self._set_form_editable(True)
+
+            # Очищаем форму
+            self.clear_participant_form()
+            if hasattr(self, 'only_pairs_combo'):
+                self.only_pairs_combo.setCurrentIndex(0)   # ← NEW
+
+            # Перезагружаем таблицу
+            self.load_participants_for_title()
+
+            QMessageBox.information(
+                self, "Успех",
+                f"Данные участника обновлены\n"
                 f"ФИО: {full_name}\n"
                 f"Город: {city}\n"
-                f"Регион: {region}")
-            
-            # Очищаем форму и сбрасываем ID редактирования
-            self.clear_participant_form()
-            delattr(self, 'editing_player_id')
+                f"Регион: {region}\n"
+                f"Вид участия: {'Только пары' if only_pairs else 'Одиночный'}"
+            )
 
-            # Перезагружаем таблицу
-            self.load_participants_for_title()
-
-            # ===== 2209==
-            # --- СБРОС РЕЖИМА РЕДАКТИРОВАНИЯ ---
-            self.is_editing_mode = False
-            self._update_edit_button_text(False)
-            self._set_form_editable(True)  # форма снова доступна для ввода
-            self.editing_player_id = None
-
-            # Очищаем форму и сбрасываем заголовок
-            self.clear_participant_form()
-
-            # Перезагружаем таблицу
-            self.load_participants_for_title()
-
-            QMessageBox.information(self, "Успех", "Данные участника обновлены")
-            # ==================
-            
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Не удалось сохранить изменения: {str(e)}")
             import traceback
@@ -10537,24 +10792,27 @@ class MainWindow(QMainWindow):
         if not self.current_title_id:
             QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование из списка")
             return
-        
+
         # Получаем данные из формы
         fio_input = self.fio_edit.text().strip()
         if not fio_input:
             QMessageBox.warning(self, "Ошибка", "Введите ФИО участника")
             return
-        
+
         patronymic_text = self.patronymic_edit.text().strip()
         city = self.city_edit.text().strip()
         region = self.region_combo.currentText()
         coach_text = self.coach_edit.text().strip()
         rank_text = self.rank_edit.text().strip()
-        
+
+        # ─── NEW: вид участия ───
+        only_pairs = bool(self.only_pairs_combo.currentData())
+
         # Приводим область к виду обл.
         region = self.normalize_region(region)
 
         # Форматируем ФИО
-        fio_input =f"{fio_input} {patronymic_text}"
+        fio_input = f"{fio_input} {patronymic_text}"
         formatted_fio = self.format_fio_for_display(fio_input)
         self.fio_edit.setText(formatted_fio)
         fio_input = formatted_fio
@@ -10562,62 +10820,62 @@ class MainWindow(QMainWindow):
         # Получаем дату рождения из QLineEdit
         birth_date_str = self.birth_date_edit.text()
         birth_date = self.parse_birth_date(birth_date_str)
-        
+
         if not birth_date:
             QMessageBox.warning(self, "Ошибка", "Введите корректную дату рождения в формате ДД.ММ.ГГГГ")
             return
-        
+
         if not city:
             QMessageBox.warning(self, "Ошибка", "Введите город участника")
             return
-        
+
         if not region:
             QMessageBox.warning(self, "Ошибка", "Введите регион участника")
             return
-        
+
         if not rank_text:
             QMessageBox.warning(self, "Ошибка", "Введите рейтинг участника")
             return
-        
+
         try:
             rank = int(rank_text)
         except:
             QMessageBox.warning(self, "Ошибка", "Рейтинг должен быть числом")
             return
-        
+
         # Формируем ФИО для полей player и fio
         player_name, full_name = self.format_player_name(fio_input)
         fio_city = self.format_fio_city(fio_input, city)
-        
+
         # Получаем дату начала соревнования
         title = Title.get_by_id(self.current_title_id)
         competition_start_date = title.data_start
         current_date = QDate.currentDate().toPyDate()
-        
+
         # Проверяем возраст участника
         age_check_result = self.check_player_age(birth_date, competition_start_date, title.vozrast)
-        
+
         if age_check_result[0] == "too_young":
-            QMessageBox.warning(self, "Ошибка", 
+            QMessageBox.warning(self, "Ошибка",
                             f"Игроку {age_check_result[1]} лет на дату начала соревнования ({competition_start_date.strftime('%d.%m.%Y')}).\n"
                             f"Минимальный возраст для участия - {age_check_result[2]} лет.")
             return
         elif age_check_result[0] == "too_old":
-            QMessageBox.warning(self, "Ошибка", 
+            QMessageBox.warning(self, "Ошибка",
                             f"Игрок превышает возрастное ограничение ({title.vozrast}).\n"
                             f"На год соревнования ({competition_start_date.strftime('%d.%m.%Y')}) игроку должно быть не более {self.get_max_age_from_text(title.vozrast)} лет.")
             return
-        
+
         # Определяем статус заявки (application)
         if current_date == competition_start_date:
             application_status = "основная"
         else:
             application_status = "предварительная"
-        
+
         try:
             sex = "woman" if self.current_sex == "woman" else "man"
             razryad = self.razryad_combo.currentText()
-            
+
             # Преобразуем отчество в ID через таблицу Patronymic
             patronymic_id = None
             if patronymic_text and patronymic_text != "-":
@@ -10626,27 +10884,27 @@ class MainWindow(QMainWindow):
                     defaults={'sex': "w" if sex == "woman" else "m"}
                 )
                 patronymic_id = patronymic.id
-            
+
             # Преобразуем тренера в ID через таблицу Coach
             coach_id = None
             if coach_text and coach_text != "-":
                 coach, created = Coach.get_or_create(coach=coach_text)
                 coach_id = coach.id
-            
+
             # Проверяем, существует ли уже такой участник в текущем соревновании
             existing = Player.get_or_none(
-                (Player.player == player_name) & 
+                (Player.player == player_name) &
                 (Player.title_id == self.current_title_id) &
                 (Player.sex == self.current_sex)
             )
-            
+
             if existing:
-                reply = QMessageBox.question(self, "Внимание", 
+                reply = QMessageBox.question(self, "Внимание",
                                             f"Участник {player_name} уже существует.\nОбновить данные?",
                                             QMessageBox.Yes | QMessageBox.No)
                 if reply != QMessageBox.Yes:
                     return
-                
+
                 update_data = {
                     'player': player_name,
                     'fio': full_name,
@@ -10661,7 +10919,8 @@ class MainWindow(QMainWindow):
                     'application': application_status,
                     'patronymic_id': patronymic_id,
                     'coach_id': coach_id,
-                    'mesto': 0
+                    'mesto': 0,
+                    'only_pairs': only_pairs,          # ← NEW
                 }
                 query = Player.update(**update_data).where(Player.id == existing.id)
                 query.execute()
@@ -10682,10 +10941,11 @@ class MainWindow(QMainWindow):
                     pay_rejting="",
                     patronymic_id=patronymic_id,
                     coach_id=coach_id,
-                    mesto=0
+                    mesto=0,
+                    only_pairs=only_pairs,             # ← NEW
                 )
-            
-            # СИНХРОНИЗАЦИЯ С TABLICA Players_full
+
+            # СИНХРОНИЗАЦИЯ С ТАБЛИЦЕЙ Players_full
             players_full_data = {
                 'player': player_name,
                 'bday': birth_date,
@@ -10697,10 +10957,10 @@ class MainWindow(QMainWindow):
                 'sex': sex
             }
             self.sync_with_players_full(players_full_data)
-            
+
             # Обновляем таблицу
             self.load_participants_for_title()
-            
+
             # Очищаем форму
             self.fio_edit.clear()
             self.patronymic_edit.clear()
@@ -10710,79 +10970,208 @@ class MainWindow(QMainWindow):
             self.razryad_combo.setCurrentIndex(0)
             self.coach_edit.clear()
             self.sex_combo.setCurrentIndex(0)
-            
+            self.only_pairs_combo.setCurrentIndex(0)   # ← NEW: сброс в «Одиночный»
+
             # Устанавливаем фокус на поле ФИО
             self.fio_edit.setFocus()
-            
-            QMessageBox.information(self, "Успех", 
+
+            QMessageBox.information(self, "Успех",
                                 f"Участник {player_name} успешно добавлен\n"
-                                f"Статус заявки: {application_status}")
-            
+                                f"Статус заявки: {application_status}\n"
+                                f"Вид участия: {'Только пары' if only_pairs else 'Одиночный'}")
+
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Не удалось добавить участника: {str(e)}")
 
-    # def delete_player_from_table(self):
-    #     """Удаление выбранного участника с записью в таблицу Delete_player"""
-    #     selection = self.table_view.selectedIndexes()
-    #     if not selection:
-    #         QMessageBox.warning(self, "Ошибка", "Выберите участника для удаления")
+    # def add_player_from_form(self):
+    #     """Добавление участника из формы на вкладке Участники"""
+    #     if not self.current_title_id:
+    #         QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование из списка")
+    #         return
+
+    #     # Получаем данные из формы
+    #     fio_input = self.fio_edit.text().strip()
+    #     if not fio_input:
+    #         QMessageBox.warning(self, "Ошибка", "Введите ФИО участника")
     #         return
         
-    #     row = selection[0].row()
+    #     patronymic_text = self.patronymic_edit.text().strip()
+    #     city = self.city_edit.text().strip()
+    #     region = self.region_combo.currentText()
+    #     coach_text = self.coach_edit.text().strip()
+    #     rank_text = self.rank_edit.text().strip()
         
-    #     # Получаем ID участника из модели
-    #     player_id = self.players_model.get_id(row)
-    #     if not player_id:
+    #     # Приводим область к виду обл.
+    #     region = self.normalize_region(region)
+
+    #     # Форматируем ФИО
+    #     fio_input =f"{fio_input} {patronymic_text}"
+    #     formatted_fio = self.format_fio_for_display(fio_input)
+    #     self.fio_edit.setText(formatted_fio)
+    #     fio_input = formatted_fio
+
+    #     # Получаем дату рождения из QLineEdit
+    #     birth_date_str = self.birth_date_edit.text()
+    #     birth_date = self.parse_birth_date(birth_date_str)
+        
+    #     if not birth_date:
+    #         QMessageBox.warning(self, "Ошибка", "Введите корректную дату рождения в формате ДД.ММ.ГГГГ")
     #         return
         
-    #     # Получаем данные игрока для подтверждения
-    #     fio = self.players_model.get_fio(row)
+    #     if not city:
+    #         QMessageBox.warning(self, "Ошибка", "Введите город участника")
+    #         return
         
-    #     # Получаем полные данные игрока из таблицы Player
+    #     if not region:
+    #         QMessageBox.warning(self, "Ошибка", "Введите регион участника")
+    #         return
+        
+    #     if not rank_text:
+    #         QMessageBox.warning(self, "Ошибка", "Введите рейтинг участника")
+    #         return
+        
     #     try:
-    #         player = Player.get_by_id(player_id)
+    #         rank = int(rank_text)
+    #     except:
+    #         QMessageBox.warning(self, "Ошибка", "Рейтинг должен быть числом")
+    #         return
+        
+    #     # Формируем ФИО для полей player и fio
+    #     player_name, full_name = self.format_player_name(fio_input)
+    #     fio_city = self.format_fio_city(fio_input, city)
+        
+    #     # Получаем дату начала соревнования
+    #     title = Title.get_by_id(self.current_title_id)
+    #     competition_start_date = title.data_start
+    #     current_date = QDate.currentDate().toPyDate()
+        
+    #     # Проверяем возраст участника
+    #     age_check_result = self.check_player_age(birth_date, competition_start_date, title.vozrast)
+        
+    #     if age_check_result[0] == "too_young":
+    #         QMessageBox.warning(self, "Ошибка", 
+    #                         f"Игроку {age_check_result[1]} лет на дату начала соревнования ({competition_start_date.strftime('%d.%m.%Y')}).\n"
+    #                         f"Минимальный возраст для участия - {age_check_result[2]} лет.")
+    #         return
+    #     elif age_check_result[0] == "too_old":
+    #         QMessageBox.warning(self, "Ошибка", 
+    #                         f"Игрок превышает возрастное ограничение ({title.vozrast}).\n"
+    #                         f"На год соревнования ({competition_start_date.strftime('%d.%m.%Y')}) игроку должно быть не более {self.get_max_age_from_text(title.vozrast)} лет.")
+    #         return
+        
+    #     # Определяем статус заявки (application)
+    #     if current_date == competition_start_date:
+    #         application_status = "основная"
+    #     else:
+    #         application_status = "предварительная"
+        
+    #     try:
+    #         sex = "woman" if self.current_sex == "woman" else "man"
+    #         razryad = self.razryad_combo.currentText()
             
-    #         reply = QMessageBox.question(self, "Подтверждение", 
-    #                                     f"Удалить участника {fio}?\n\n"
-    #                                     f"Игрок будет перемещен в архив удаленных.\n"
-    #                                     f"Вы сможете восстановить его позже.",
-    #                                     QMessageBox.Yes | QMessageBox.No)
-            
-    #         if reply == QMessageBox.Yes:
-    #             # Создаем запись в таблице Delete_player
-    #             Delete_player.create(
-    #                 player=player.player,
-    #                 bday=player.bday,
-    #                 rank=player.rank,
-    #                 city=player.city,
-    #                 region=player.region,
-    #                 razryad=player.razryad,
-    #                 coach_id=player.coach_id,
-    #                 full_name=player.fio,
-    #                 title_id=self.current_title_id,
-    #                 pay_rejting=player.pay_rejting or "",
-    #                 comment=player.comment or "",
-    #                 patronymic_id=player.patronymic_id.id if player.patronymic_id else None,
-    #                 sex=player.sex
+    #         # Преобразуем отчество в ID через таблицу Patronymic
+    #         patronymic_id = None
+    #         if patronymic_text and patronymic_text != "-":
+    #             patronymic, created = Patronymic.get_or_create(
+    #                 patronymic=patronymic_text,
+    #                 defaults={'sex': "w" if sex == "woman" else "m"}
     #             )
+    #             patronymic_id = patronymic.id
+            
+    #         # Преобразуем тренера в ID через таблицу Coach
+    #         coach_id = None
+    #         if coach_text and coach_text != "-":
+    #             coach, created = Coach.get_or_create(coach=coach_text)
+    #             coach_id = coach.id
+            
+    #         # Проверяем, существует ли уже такой участник в текущем соревновании
+    #         existing = Player.get_or_none(
+    #             (Player.player == player_name) & 
+    #             (Player.title_id == self.current_title_id) &
+    #             (Player.sex == self.current_sex)
+    #         )
+            
+    #         if existing:
+    #             reply = QMessageBox.question(self, "Внимание", 
+    #                                         f"Участник {player_name} уже существует.\nОбновить данные?",
+    #                                         QMessageBox.Yes | QMessageBox.No)
+    #             if reply != QMessageBox.Yes:
+    #                 return
                 
-    #             # Удаляем игрока из таблицы Player
-    #             player.delete_instance()
-                
-    #             # Обновляем таблицу
-    #             self.load_participants_for_title()
-                
-    #             # Обновляем количество игроков
-    #             self.update_table_header()
-                
-    #             # Показываем сообщение с возможностью восстановления
-    #             QMessageBox.information(self, "Успех", 
-    #                                 f"Участник {fio} удален.\n"
-    #                                 f"Данные сохранены в архиве.\n"
-    #                                 f"Для восстановления используйте фильтр 'Удаленные'.")
-                
+    #             update_data = {
+    #                 'player': player_name,
+    #                 'fio': full_name,
+    #                 'fio_city': fio_city,
+    #                 'bday': birth_date,
+    #                 'rank': rank,
+    #                 'city': city,
+    #                 'region': region,
+    #                 'razryad': razryad,
+    #                 'title_id': self.current_title_id,
+    #                 'sex': sex,
+    #                 'application': application_status,
+    #                 'patronymic_id': patronymic_id,
+    #                 'coach_id': coach_id,
+    #                 'mesto': 0
+    #             }
+    #             query = Player.update(**update_data).where(Player.id == existing.id)
+    #             query.execute()
+    #         else:
+    #             Player.create(
+    #                 player=player_name,
+    #                 fio=full_name,
+    #                 fio_city=fio_city,
+    #                 bday=birth_date,
+    #                 rank=rank,
+    #                 city=city,
+    #                 region=region,
+    #                 razryad=razryad,
+    #                 title_id=self.current_title_id,
+    #                 sex=sex,
+    #                 application=application_status,
+    #                 comment="",
+    #                 pay_rejting="",
+    #                 patronymic_id=patronymic_id,
+    #                 coach_id=coach_id,
+    #                 mesto=0
+    #             )
+            
+    #         # СИНХРОНИЗАЦИЯ С TABLICA Players_full
+    #         players_full_data = {
+    #             'player': player_name,
+    #             'bday': birth_date,
+    #             'city': city,
+    #             'region': region,
+    #             'razryad': razryad,
+    #             'coach_id': coach_id,
+    #             'patronymic_id': patronymic_id,
+    #             'sex': sex
+    #         }
+    #         self.sync_with_players_full(players_full_data)
+            
+    #         # Обновляем таблицу
+    #         self.load_participants_for_title()
+            
+    #         # Очищаем форму
+    #         self.fio_edit.clear()
+    #         self.patronymic_edit.clear()
+    #         self.birth_date_edit.clear()
+    #         self.city_edit.clear()
+    #         self.rank_edit.setText("0")
+    #         self.razryad_combo.setCurrentIndex(0)
+    #         self.coach_edit.clear()
+    #         self.sex_combo.setCurrentIndex(0)
+            
+    #         # Устанавливаем фокус на поле ФИО
+    #         self.fio_edit.setFocus()
+            
+    #         QMessageBox.information(self, "Успех", 
+    #                             f"Участник {player_name} успешно добавлен\n"
+    #                             f"Статус заявки: {application_status}")
+            
     #     except Exception as e:
-    #         QMessageBox.critical(self, "Ошибка", f"Ошибка при удалении: {str(e)}")
+    #         QMessageBox.critical(self, "Ошибка", f"Не удалось добавить участника: {str(e)}")
+
 # =========== массовое удаление игроков ====
     def delete_player_from_table(self):
         """Массовое удаление выделенных участников с записью в архив Delete_player."""
@@ -13868,6 +14257,8 @@ class MainWindow(QMainWindow):
                                     QMessageBox.Yes | QMessageBox.No)
         if reply == QMessageBox.Yes:
         # Сбрасываем режим редактирования
+            if hasattr(self, 'only_pairs_combo'):
+                self.only_pairs_combo.setCurrentIndex(0)
             self.is_editing_mode = False
             self.editing_player_id = None
             self._update_edit_button_text(False)
@@ -19080,6 +19471,19 @@ class MainWindow(QMainWindow):
         """Установка типа жеребьевки и закрытие диалога"""
         self.drawing_type = drawing_type
         dialog.accept()
+# === new
+    def get_players_for_singles_draw(self, sex=None):
+        """Игроки для одиночной жеребьёвки: без 'только пары' и без 'X'."""
+        if not self.current_title_id:
+            return []
+        q = Player.select().where(
+            (Player.title_id == self.current_title_id) &
+            (Player.player != "X") &
+            (Player.only_pairs == False)
+        )
+        if sex is not None:
+            q = q.where(Player.sex == sex)
+        return list(q)
 #=================================
     def update_finals_menu(self, finals_menu):
         """Обновление меню финалов (динамически)"""
@@ -19337,8 +19741,13 @@ class MainWindow(QMainWindow):
         # =======================
         # Получаем список игроков без Х
         query = self.get_real_players_for_stage(exclude_x=True)
+        # Добавил отсев игроков только в парах
+        players = query.select().where(
+            (Player.title_id == self.current_title_id) &
+              (Player.sex == self.current_sex) &
+              (Player.only_pairs == 0)
+              ).order_by(Player.rank.desc())
 
-        players = query.select().where((Player.title_id == self.current_title_id) & (Player.sex == self.current_sex)).order_by(Player.rank.desc())
         players_list = list(players)
         for pl in players_list:
             id = pl.id

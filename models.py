@@ -162,7 +162,9 @@ class Player(BaseModel):
     application = CharField(30)
     patronymic_id = ForeignKeyField(Patronymic)
     sex = CharField(10)
-   
+   # NEW: True → участвует только в парах (в одиночную жеребьёвку не попадает)
+    only_pairs = BooleanField(null=False, default=False, column_name='only_pairs')
+    
     class Meta:
         db_table = "players"
         order_by = "rank"

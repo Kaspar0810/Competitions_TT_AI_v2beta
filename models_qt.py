@@ -78,7 +78,9 @@ class PlayersTableModel(QAbstractTableModel):
                 return player.get('razryad', '')
             elif col == 7:  # Тренер
                 return player.get('coach', '')
-        
+            elif col == 8:                                    # ← новый
+                return "Только пары" if row.get('only_pairs') else "Одиночный"
+            
         # Цвет фона для предварительных заявок
         if role == Qt.BackgroundRole:
             if row < len(self._data):
