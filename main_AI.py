@@ -19619,7 +19619,7 @@ class MainWindow(QMainWindow):
             self.auto_drawing_for_stage(stage)
         else:
             self.manual_drawing_for_stage(stage)
-# ========== вариант без игроков в финале ==
+# ========== вариант без игроков в финале == 
     def auto_drawing_for_stage(self, stage):
         """Автоматическая жеребьевка для указанного этапа"""
         import auto_choice_group

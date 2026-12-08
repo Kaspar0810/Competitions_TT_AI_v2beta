@@ -258,33 +258,50 @@ class ChoiceGroupAuto:
         return results
 
 
-def clear_db_before_choice(title_id):
-    """очищает базу данных -Game_list- и -Result- перед повторной жеребьевкой групп"""
+def clear_db_before_choice(title_id, sex):
+    """Очищает Game_list и Result для жеребьёвки Квалификации ОДНОГО пола.
+
+    title_id : ID соревнования
+    sex      : "man" | "woman"  (обязательно, чтобы не задеть другой пол)
+    """
     try:
-        system = System.select().where((System.stage == "Квалификация") & (System.title_id == title_id)).get()
+        system = System.select().where(
+            (System.stage == "Квалификация") &
+            (System.title_id == title_id) &
+            (System.sex == sex)                       # ← NEW
+        ).get()
         id_system = system.id
 
-        # Удаляем Game_list
-        gamelist = Game_list.select().where((Game_list.title_id == title_id) & (Game_list.system_id == id_system))
+        # Удаляем Game_list только этого System (это уже пол-специфично)
+        gamelist = Game_list.select().where(
+            (Game_list.title_id == title_id) &
+            (Game_list.system_id == id_system)
+        )
         for i in gamelist:
             i.delete_instance()
-        
-        # Удаляем Result
-        results = Result.select().where((Result.title_id == title_id) & (Result.system_id == id_system))
+
+        # Удаляем Result только этого System
+        results = Result.select().where(
+            (Result.title_id == title_id) &
+            (Result.system_id == id_system)
+        )
         for i in results:
             i.delete_instance()
-        
-        # Обновляем Choice
-        choice = Choice.select().where(Choice.title_id == title_id)
-        for i in choice:
-            Choice.update(group=None, posev_group=None).where(Choice.id == i.id).execute()
-            
+
+        # Обновляем Choice ТОЛЬКО этого пола
+        Choice.update(group=None, posev_group=None).where(
+            (Choice.title_id == title_id) &
+            (Choice.sex == sex)                       # ← NEW
+        ).execute()
+
         # Обновляем флаг выбора в System
         System.update(choice_flag=False).where(System.id == id_system).execute()
-        
+
+    except System.DoesNotExist:
+        print(f"clear_db_before_choice: нет этапа «Квалификация» "
+              f"для title_id={title_id}, sex={sex}")
     except Exception as e:
         print(f"Ошибка при очистке БД: {e}")
-
 
 def save_choice_results(self, results):
     """Сохранение результатов жеребьевки в базу данных"""
@@ -309,6 +326,33 @@ def save_choice_results(self, results):
         print(f"Ошибка при сохранении результатов: {e}")
         return False
 
+def filter_singles_athletes(athletes):
+    """Убирает из списка участников тех, у кого Player.only_pairs == True.
+
+    athletes: [[id_player, name, rank, region, coach], ...]
+    Возвращает новый список без «только пары».
+    """
+    if not athletes:
+        return athletes
+
+    ids = [a[0] for a in athletes if a and a[0] is not None]
+    if not ids:
+        return athletes
+
+    only_pairs_ids = set(
+        row.id for row in Player.select(Player.id).where(
+            (Player.id.in_(ids)) &
+            (Player.only_pairs == True)
+        )
+    )
+    if not only_pairs_ids:
+        return athletes
+
+    filtered = [a for a in athletes if a[0] not in only_pairs_ids]
+    if len(filtered) != len(athletes):
+        print(f"filter_singles_athletes: исключено {len(athletes) - len(filtered)} "
+            f"участников с only_pairs=True")
+    return filtered
 
 def choice_group_auto(self, athletes, num_groups, stage, parent=None):
     """
@@ -326,6 +370,19 @@ def choice_group_auto(self, athletes, num_groups, stage, parent=None):
     if num_groups < 2 or num_groups > 48:
         raise ValueError("Количество групп должно быть от 2 до 48")
     
+     # ─── NEW: убираем «только пары» ───
+    athletes = filter_singles_athletes(athletes)
+    if not athletes:
+        QMessageBox.warning(parent, "Ошибка",
+                            "Нет участников для жеребьёвки "
+                            "(все отмечены как «Только пары»).")
+        return None
+    if len(athletes) < num_groups:
+        QMessageBox.warning(parent, "Ошибка",
+                            f"Участников ({len(athletes)}) меньше, "
+                            f"чем групп ({num_groups}).")
+        return None
+    # ───────────────────────────────────
     try:
         # Проверяем наличие системы
         if num_groups == 1:
@@ -353,8 +410,8 @@ def choice_group_auto(self, athletes, num_groups, stage, parent=None):
             if reply == QMessageBox.No:
                 return None
             
-            # # Очищаем старые данные
-            # clear_db_before_choice(self.current_title_id)
+            # Очищаем старые данные
+            clear_db_before_choice(self.current_title_id, self.current_sex)
         
         # Запускаем автоматическую жеребьевку
         auto_draw = ChoiceGroupAuto(athletes, num_groups, self.current_title_id, parent)
@@ -383,7 +440,7 @@ def choice_group_auto(self, athletes, num_groups, stage, parent=None):
                 
                 # ставим флаг, что жеребьевка сделана
                 # записываем flag жеребьевки = 1
-                systems = system.update(choice_flag = 1).where(System.id == system.id).execute()
+                systems = system.update(choice_flag = True).where(System.id == system.id).execute()
 
                 QMessageBox.information(parent, "Успех", info_text)
                 return results
