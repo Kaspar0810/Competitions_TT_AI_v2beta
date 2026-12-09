@@ -29246,19 +29246,29 @@ class MainWindow(QMainWindow):
         """Заполнение таблицы Result после жеребьевки квалификации"""
         if not self.current_title_id:
             return
-        
+
         try:
-            # Получаем все записи Choice для этого соревнования
+            # ─── NEW: id участников «только пары» — исключаем из одиночных результатов ───
+            only_pairs_ids = set(
+                row.id for row in Player.select(Player.id).where(
+                    (Player.title_id == self.current_title_id) &
+                    (Player.only_pairs == True)
+                )
+            )
+
             choices = list(Choice.select().where(
                 (Choice.title_id == self.current_title_id) &
                 (Choice.sex == self.current_sex)
-                ).order_by(Choice.group))
-            
+            ).order_by(Choice.group))
+            # отсеиваем «только пары»
+            if only_pairs_ids:
+                choices = [c for c in choices if c.player_choice_id not in only_pairs_ids]
+            # ───────────────────────────────────────────────────────────────────────────
             if len(choices) == 0:
-                QMessageBox.warning(self, "Ошибка", "Нет данных жеребьевки для заполнения результатов")
+                QMessageBox.warning(self, "Ошибка",
+                                    "Нет данных жеребьевки для заполнения результатов")
                 return
 
-            # Сортируем группы по номеру
             choices.sort(key=lambda c: self._extract_number_from_group(c.group))
 
             # Группируем по группам
