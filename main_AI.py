@@ -20870,6 +20870,17 @@ class MainWindow(QMainWindow):
         if any(re.fullmatch(p, s, re.IGNORECASE) for p in spb_patterns):
             return "г. Санкт-Петербург"
 
+        # --- Федеральная территория «Сириус» ---
+        sirius_patterns = (
+            r"г\.?\s*Сириус",
+            r"пгт\.?\s*Сириус",
+            r"Федеральная\s+территория\s+[\"'«]?Сириус[\"'»]?",
+            r"Фед\.?\s*терр\.?\s*[\"'«]?Сириус[\"'»]?",
+            r"Сириус",
+        )
+        if any(re.fullmatch(p, s, re.IGNORECASE) for p in sirius_patterns):
+            return 'Фед. терр. "Сириус"'
+
         # --- Ханты-Мансийский автономный округ — Югра ---
         khanty_patterns = (
             # полные формы
