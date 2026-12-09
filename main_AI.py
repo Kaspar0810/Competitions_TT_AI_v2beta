@@ -27172,7 +27172,7 @@ class MainWindow(QMainWindow):
                 vid_razryada = "Парный разряд"
  
         h2 = PS("normal", fontSize=10, fontName="DejaVuSerif-Italic",
-                leftIndent=50, textColor=Color(1, 0, 1, 1))
+                leftIndent=25, textColor=Color(1, 0, 1, 1))
         elements.append(Paragraph(f"{fin_title}. {vid_razryada}. {gamer}", h2))
         elements.append(t)
 
