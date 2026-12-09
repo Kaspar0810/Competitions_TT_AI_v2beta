@@ -391,7 +391,34 @@ class GskMember(BaseModel):
 
     class Meta:
         db_table = "gsk_members"
-    
+
+class Plan(BaseModel):
+    """План размещения встреч по дням/времени/столам."""
+    title_id       = ForeignKeyField(Title, backref='plans')
+    res_id         = ForeignKeyField(Result, backref='plan_entries')
+    schedule_date  = DateField()
+    schedule_time  = TimeField()
+    schedule_table = IntegerField()          # номер стола (1..N)
+    sex            = CharField(10)           # man / woman / mix
+    order_index    = IntegerField(default=0) # порядок внутри ячейки
+
+    class Meta:
+        db_table = "plans"
+        indexes = (
+            (('title_id',), False),
+        )
+
+# def migrate_create_plans_table():
+#     """Создаёт таблицу plans, если её нет. Идемпотентно."""
+#     from models import db
+#     try:
+#         if not Plan.table_exists():
+#             db.create_tables([Plan])
+#             print("migrate_create_plans_table: таблица plans создана")
+#         else:
+#             print("migrate_create_plans_table: таблица plans уже существует")
+#     except Exception as e:
+#         print(f"migrate_create_plans_table: {e}")
 # Функция для подключения к БД
 def connect_db():
     """
@@ -399,6 +426,7 @@ def connect_db():
     Если база не создана — не падаем «Unknown database»,
     а логируем и пробрасываем дальше, чтобы main() успел показать диалог.
     """
+    # migrate_create_plans_table()
     if db.is_closed():
         try:
             db.connect(reuse_if_open=True)

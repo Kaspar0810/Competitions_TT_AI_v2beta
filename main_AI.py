@@ -48,7 +48,7 @@ from models_qt import (
 from models import (Referee, GskMember, Title, Team, Players_double, Player, Referee,
                      Coach, Result, Patronymic, Region, R1_list_d, R1_list_m,
                        R_list_d, R_list_m, Choice, System, City, Players_full,
-                         Game_list, Delete_player, Choice_Team, Choice_double_player, db)
+                         Game_list, Delete_player, Choice_Team, Choice_double_player, Plan, db)
 
 # import datetime
 from datetime import date, datetime, time as dtime, timedelta
@@ -68,16 +68,9 @@ from collections import defaultdict
 
 from PyPDF2 import PdfMerger 
 
-# В основной программе
-# import auto_choice_group
-# import manual_choice
 import db_setup
-# import BackupManagementDialog
 
 from db_setup import setup_database
-# from import_initial_data import InitialDataImportDialog
-# from begunok_full import BegunokPDF
-
 
 import logging
 import os
@@ -29225,27 +29218,6 @@ class MainWindow(QMainWindow):
         )
         dlg.exec_()
 
-    # def closeEvent(self, event):
-    #     if self.read_only:
-    #         event.accept()
-    #         return
-    #     current_ids = {v['res_id'] for v in self.placed.values()}
-    #     has_changes = (
-    #         set(self.loaded_res_ids) != current_ids
-    #         or set(self.placed.keys()) != set(self.loaded_placed_keys)
-    #     )
-    #     if has_changes:
-    #         reply = QMessageBox.question(
-    #             self, "Несохранённые изменения",
-    #             "В плане есть несохранённые изменения.\nЗакрыть без сохранения?",
-    #             QMessageBox.Yes | QMessageBox.No,
-    #             QMessageBox.No,
-    #         )
-    #         if reply != QMessageBox.Yes:
-    #             event.ignore()
-    #             return
-    #     event.accept()
-    # ============================================================
 # ==================== ПЛАН (редактор) ====================
                 
 # ========== проба поиска ячеек для результатов ====
@@ -38920,14 +38892,21 @@ class PlanDialog(QDialog):
     """
 
     SEX_COLORS = {
-        "man":   QColor("#ADD8E6"),
-        "woman": QColor("#FFB6C1"),
+    # одиночные
+    "man":         QColor("#ADD8E6"),   # светло-голубой (как было)
+    "woman":       QColor("#FFB6C1"),   # светло-розовый (как было)
+    # пары — тот же тон, но светлее
+    "man_pairs":   QColor("#D6EAF8"),   # светлее голубого
+    "woman_pairs": QColor("#FDE0E8"),   # светлее розового
+    # смешанные пары
+    "mix":         QColor("#E8D4B7"),   # светло-коричневый
     }
     COLOR_TIME_BG  = QColor("#FFF9C4")
     COLOR_TABLE_BG = QColor("#E8F5E9")
     COLOR_DATE_BG  = QColor("#BBDEFB")
     DATE_ROW_ROLE  = "date_row"     # маркер «строка-дата»
     TIME_ROW_ROLE  = "time_row"     # маркер «строка времени»
+    MAX_STOLOV_PER_PAGE = 16
 
     def __init__(self, parent, title_id,
                  table_count=4, first_time=None,
@@ -39083,12 +39062,15 @@ class PlanDialog(QDialog):
         self.rb_men = QRadioButton("Мужчины")
         self.rb_men.setChecked(True)
         self.rb_women = QRadioButton("Женщины")
+        self.rb_mix = QRadioButton("Смешанные пары")             # ← NEW
         self.sex_group = QButtonGroup(self)
         self.sex_group.addButton(self.rb_men, 0)
         self.sex_group.addButton(self.rb_women, 1)
+        self.sex_group.addButton(self.rb_mix, 2)                 # ← NEW
         self.sex_group.buttonClicked.connect(self._on_sex_filter_changed)
         sex_layout.addWidget(self.rb_men)
         sex_layout.addWidget(self.rb_women)
+        sex_layout.addWidget(self.rb_mix)                        # ← NEW
         right_layout.addLayout(sex_layout)
 
         right_layout.addWidget(QLabel("Встречи (не размещённые):"))
@@ -39132,6 +39114,8 @@ class PlanDialog(QDialog):
         event.accept()
 
     def _current_sex(self):
+        if self.rb_mix.isChecked():                          # ← NEW
+            return "mix"
         return "man" if self.rb_men.isChecked() else "woman"
 
     def _rebuild_table_headers(self):
@@ -39146,8 +39130,18 @@ class PlanDialog(QDialog):
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.Fixed)
         self.table.setColumnWidth(0, 80)
-        for i in range(1, self.visible_tables + 1):
-            hdr.setSectionResizeMode(i, QHeaderView.Stretch)
+
+        if self.visible_tables <= self.MAX_STOLOV_PER_PAGE:
+            # до 16 столов — всё влезает в ширину окна, скроллбар не нужен
+            for i in range(1, self.visible_tables + 1):
+                hdr.setSectionResizeMode(i, QHeaderView.Stretch)
+            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        else:
+            # больше 16 — фиксированная ширина + горизонтальный скроллбар
+            for i in range(1, self.visible_tables + 1):
+                hdr.setSectionResizeMode(i, QHeaderView.Fixed)
+                self.table.setColumnWidth(i, 70)
+            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
     def on_visible_tables_changed(self, new_val):
         self.visible_tables = max(1, min(int(new_val), self.table_count))
@@ -39310,9 +39304,9 @@ class PlanDialog(QDialog):
             self.filter_combo.blockSignals(False)
             self.matches_list.clear()
             self.current_match = None
-            self.status_label.setText(
-                f"⚠ Для пола «{'Мужчины' if sex == 'man' else 'Женщины'}» нет этапов."
-            )
+            sex_label = {"man": "Мужчины", "woman": "Женщины", "mix": "Смешанные пары"}[sex]
+            self.status_label.setText(f"⚠ Для пола «{sex_label}» нет этапов.")
+
 
     def _get_stage_type(self, stage_name):
         sex = self._current_sex()
@@ -39475,6 +39469,7 @@ class PlanDialog(QDialog):
             item.setData(Qt.UserRole, {
                 'res_id': res.id,
                 'sex': res.sex,
+                'number_group': res.number_group, 
                 'text': self.format_match_text(res),
                 'full_text': text,
             })
@@ -39711,6 +39706,7 @@ class PlanDialog(QDialog):
             data = {
                 'res_id': res.id,
                 'sex': res.sex,
+                'number_group': res.number_group,       # ← NEW
                 'text': self.format_match_text(res),
                 'full_text': self._format_list_item(res),
             }
@@ -39766,6 +39762,27 @@ class PlanDialog(QDialog):
         if action == clear_action:
             self._clear_cell(row, col)
 
+    def _cell_color_for(self, data):
+        """Цвет ячейки по виду встречи и полу.
+
+        data : dict — {'sex': 'man'|'woman'|'mix', 'number_group': '...'}
+        """
+        ng = (data.get('number_group') or "").lower()
+        sex = data.get('sex') or ""
+        is_pairs = "пары" in ng
+
+        if is_pairs:
+            # смешанные пары
+            if sex == "mix" or "смешанн" in ng:
+                return self.SEX_COLORS["mix"]
+            # женские пары
+            if sex == "woman" or "женск" in ng:
+                return self.SEX_COLORS["woman_pairs"]
+            # мужские пары
+            return self.SEX_COLORS["man_pairs"]
+
+        # одиночные
+        return self.SEX_COLORS.get(sex, self.COLOR_TABLE_BG)
     # ------------------------------------------------------------------ Отрисовка
     def _paint_cell(self, row, col, data):
         if col < 1 or col > self.visible_tables:
@@ -39773,7 +39790,8 @@ class PlanDialog(QDialog):
         item = QTableWidgetItem(data['text'])
         item.setData(Qt.UserRole, data)
         item.setTextAlignment(Qt.AlignCenter)
-        item.setBackground(self.SEX_COLORS.get(data['sex'], self.COLOR_TABLE_BG))
+        item.setBackground(self._cell_color_for(data)) 
+        # item.setBackground(self.SEX_COLORS.get(data['sex'], self.COLOR_TABLE_BG))
         item.setToolTip(data.get('full_text', data['text']))
         self.table.setItem(row, col, item)
 
@@ -39846,18 +39864,54 @@ class PlanDialog(QDialog):
         self.table.setRowCount(0)
         self.time_rows.clear()
         self.loaded_placed_keys = set()
+        self.loaded_res_ids = set()
 
+        # ─── 1) сначала пытаемся читать новую таблицу Plan ───
+        saved = []
         try:
-            saved = list(
-                Result.select().where(
-                    (Result.title_id == self.title_id) &
-                    (Result.schedule_date.is_null(False)) &
-                    (Result.schedule_time.is_null(False))
-                ).order_by(Result.schedule_date, Result.schedule_time)
+            plan_rows = list(
+                Plan.select()
+                    .where(Plan.title_id == self.title_id)
+                    .order_by(Plan.schedule_date, Plan.schedule_time, Plan.order_index)
             )
+            for p in plan_rows:
+                res = Result.get_or_none(Result.id == p.res_id)
+                if not res:
+                    continue
+                saved.append({
+                    'res':  res,
+                    'date': p.schedule_date,
+                    'time': QTime(p.schedule_time.hour, p.schedule_time.minute),
+                    'col':  int(p.schedule_table),
+                })
         except Exception as e:
-            print(f"Ошибка загрузки плана: {e}")
-            saved = []
+            print(f"load_existing_plan (Plan): {e}")
+
+        # ─── 2) fallback на старую схему через Result.schedule_* ───
+        if not saved:
+            try:
+                old_rows = list(
+                    Result.select().where(
+                        (Result.title_id == self.title_id) &
+                        (Result.schedule_date.is_null(False)) &
+                        (Result.schedule_time.is_null(False))
+                    ).order_by(Result.schedule_date, Result.schedule_time)
+                )
+            except Exception as e:
+                print(f"load_existing_plan (Result fallback): {e}")
+                old_rows = []
+
+            for res in old_rows:
+                try:
+                    col = int(res.schedule_table)
+                except (TypeError, ValueError):
+                    continue
+                saved.append({
+                    'res':  res,
+                    'date': res.schedule_date,
+                    'time': QTime(res.schedule_time.hour, res.schedule_time.minute),
+                    'col':  col,
+                })
 
         if not saved:
             if not self.read_only:
@@ -39865,14 +39919,8 @@ class PlanDialog(QDialog):
             self.load_matches()
             return
 
-        max_col = 0
-        for res in saved:
-            try:
-                v = int(res.schedule_table)
-                if v > max_col:
-                    max_col = v
-            except (TypeError, ValueError):
-                pass
+        # ─── расширяем число столов, если план шире текущего ───
+        max_col = max(s['col'] for s in saved)
         if max_col > self.table_count:
             self.table_count = max_col
             self.visible_spin.blockSignals(True)
@@ -39885,39 +39933,35 @@ class PlanDialog(QDialog):
                 self.visible_spin.blockSignals(False)
                 self._rebuild_table_headers()
 
-        # группируем строки по (date) — time
+        # ─── группируем по дате и строим строки времени ───
         from collections import defaultdict
         by_date = defaultdict(set)
-        for res in saved:
-            by_date[res.schedule_date].add(
-                QTime(res.schedule_time.hour, res.schedule_time.minute)
-            )
+        for s in saved:
+            by_date[s['date']].add(s['time'])
 
         for d in sorted(by_date.keys()):
-            times = sorted(by_date[d])
-            self._add_day(d, times)
+            self._add_day(d, sorted(by_date[d]))
 
-        # раскладываем встречи
-        for res in saved:
-            py_date = res.schedule_date
-            qt = QTime(res.schedule_time.hour, res.schedule_time.minute)
-            try:
-                col = int(res.schedule_table)
-            except (TypeError, ValueError):
-                continue
+        # ─── раскладываем встречи ───
+        for s in saved:
+            res    = s['res']
+            py_date = s['date']
+            qt      = s['time']
+            col     = s['col']
             if col < 1 or col > self.table_count:
                 continue
 
             key = (py_date, qt, col)
             data = {
-                'res_id': res.id,
-                'sex': res.sex,
-                'text': self.format_match_text(res),
-                'full_text': self._format_list_item(res),
+                'res_id':       res.id,
+                'sex':          res.sex,
+                'number_group': res.number_group,      # ← для цветов пар
+                'text':         self.format_match_text(res),
+                'full_text':    self._format_list_item(res),
             }
             self.placed[key] = data
             self.loaded_placed_keys.add(key)
-            self.loaded_res_ids = {res.id for res in saved}
+            self.loaded_res_ids.add(res.id)
 
             if col <= self.visible_tables:
                 for tr in self.time_rows:
@@ -39937,88 +39981,52 @@ class PlanDialog(QDialog):
         if self.read_only:
             return
 
-        current_keys = set(self.placed.keys())
-        current_ids = {v['res_id'] for v in self.placed.values()}
-
-        # 1) были загружены при открытии, но убраны из плана
-        stale_from_loaded_ids = set(self.loaded_res_ids) - current_ids
-
-        # 2) в БД на этих датах есть дубли (тот же этап/пол/группа), которых нет в плане
-        stale_by_key_ids = set()
-        if current_keys:
-            dates = {k[0] for k in current_keys}
-            new_keys = set()
-            for v in self.placed.values():
-                res = Result.get_or_none(Result.id == v['res_id'])
-                if res:
-                    new_keys.add((
-                        res.system_stage or "",
-                        res.sex or "",
-                        res.number_group or "",
-                        res.schedule_date,
-                        QTime(res.schedule_time.hour, res.schedule_time.minute)
-                        if res.schedule_time else None,
-                        str(res.schedule_table or ""),
-                    ))
-            try:
-                existing = Result.select().where(
-                    (Result.title_id == self.title_id) &
-                    (Result.schedule_date.in_(list(dates))) &
-                    (Result.schedule_time.is_null(False))
-                )
-                for res in existing:
-                    if res.id in current_ids:
-                        continue
-                    key = (
-                        res.system_stage or "",
-                        res.sex or "",
-                        res.number_group or "",
-                        res.schedule_date,
-                        QTime(res.schedule_time.hour, res.schedule_time.minute),
-                        str(res.schedule_table or ""),
-                    )
-                    if key in new_keys and key not in current_keys:
-                        if not any(v['res_id'] == res.id for v in self.placed.values()):
-                            stale_by_key_ids.add(res.id)
-            except Exception as e:
-                print(f"save_to_db: проверка stale_by_key: {e}")
-
-        stale_ids = stale_from_loaded_ids | stale_by_key_ids
-        dates = sorted({k[0] for k in current_keys}) or \
-                [self.date_edit.date().toPyDate()]
-
         try:
-            with db.atomic():
-                # 1) обнулить «потерянные» встречи (загружены — но не в плане)
-                if stale_ids:
-                    (Result
-                    .update(schedule_date=None,
-                            schedule_time=None,
-                            schedule_table="")
-                    .where(Result.id.in_(list(stale_ids)))
-                    .execute())
+            current_res_ids = {v['res_id'] for v in self.placed.values()}
+            current_keys = set(self.placed.keys())
 
-                # 2) записать актуальный план
-                updated = 0
+            with db.atomic():
+                # 1) полная замена плана для этого соревнования
+                Plan.delete().where(Plan.title_id == self.title_id).execute()
+
+                # 2) обнуляем «старую» схему (Result.schedule_*)
+                #    для обратной совместимости
+                (Result
+                .update(schedule_date=None, schedule_time=None, schedule_table="")
+                .where(Result.title_id == self.title_id)
+                .execute())
+
+                # 3) пишем текущий план
+                order_idx = 0
                 for (py_date, qt, col), data in self.placed.items():
                     res = Result.get_or_none(Result.id == data['res_id'])
                     if not res:
                         continue
+
+                    Plan.create(
+                        title_id=self.title_id,
+                        res_id=res.id,
+                        schedule_date=py_date,
+                        schedule_time=qt.toPyTime(),
+                        schedule_table=int(col),
+                        sex=res.sex or "",
+                        order_index=order_idx,
+                    )
+                    order_idx += 1
+
+                    # обратная совместимость: держим Result.schedule_* в синхроне
                     res.schedule_date = py_date
                     res.schedule_time = qt.toPyTime()
                     res.schedule_table = str(col)
                     res.save()
-                    updated += 1
 
-            self.loaded_res_ids = set(current_ids)
-            self.loaded_placed_keys = set(current_keys)
+            self.loaded_res_ids = current_res_ids
+            self.loaded_placed_keys = current_keys
 
-            msg = (f"План сохранён.\n"
-                f"Дней: {len(dates)}\n"
-                f"Встреч размещено: {updated}")
-            if stale_ids:
-                msg += f"\nОчищено устаревших: {len(stale_ids)}"
-            QMessageBox.information(self, "Успех", msg)
+            QMessageBox.information(
+                self, "Успех",
+                f"План сохранён.\nВстреч размещено: {len(self.placed)}"
+            )
         except Exception as e:
             import traceback
             traceback.print_exc()
