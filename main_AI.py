@@ -2285,6 +2285,7 @@ class MainWindow(QMainWindow):
         # ─── FIX: было players_double.get_or_none(...).get_or_none(...) → AttributeError ───
         existing = Players_double.get_or_none(
             (Players_double.title_id == self.current_title_id) &
+            (Players_double.double_vid == vid) &
             (Players_double.player_1 == player1.fio) &
             (Players_double.player_2 == player2.fio)
         )
@@ -2294,6 +2295,7 @@ class MainWindow(QMainWindow):
 
         existing1 = Players_double.get_or_none(
             (Players_double.title_id == self.current_title_id) &
+            (Players_double.double_vid == vid) &
             ((Players_double.player_1 == player1.fio) |
             (Players_double.player_2 == player1.fio))
         )
@@ -2303,6 +2305,7 @@ class MainWindow(QMainWindow):
 
         existing2 = Players_double.get_or_none(
             (Players_double.title_id == self.current_title_id) &
+            (Players_double.double_vid == vid) &
             ((Players_double.player_1 == player2.fio) |
             (Players_double.player_2 == player2.fio))
         )
@@ -4497,10 +4500,13 @@ class MainWindow(QMainWindow):
                         ))
         if vid == "мужские":
             query = query.where(Players_double.double_vid == "man")
+            stage = "Мужские пары"
         elif vid == "женские":
             query = query.where(Players_double.double_vid == "woman")
+            stage = "Женские пары"
         elif vid == "смешанные":
             query = query.where(Players_double.double_vid == "mix")
+            stage = "Смешанные пары"
 
         # Сортируем по убыванию суммы рейтинга
         query = query.order_by(Players_double.r_sum.desc())
@@ -4528,7 +4534,7 @@ class MainWindow(QMainWindow):
         try:
             if not self.ensure_pairs_systems_exist():
                 return
-            self.open_manual_net_draw(stage="Пары")
+            self.open_manual_net_draw(stage=stage)
    
         except ImportError:
             QMessageBox.critical(self, "Ошибка", "Модуль manual_choice не найден")
@@ -6524,9 +6530,13 @@ class MainWindow(QMainWindow):
     def load_schedule_matches(self, stage_name):
         self.schedule_table.setRowCount(0)
 
+        if stage_name == 'Смешанные пары':
+            sex = 'mix'
+        else:
+            sex = self.current_sex
         system = System.get_or_none(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.stage == stage_name)
         )
         if not system:
@@ -6536,7 +6546,7 @@ class MainWindow(QMainWindow):
         results = Result.select().where(
             (Result.title_id == self.current_title_id) &
             (Result.system_id == system.id) &
-            (Result.sex == self.current_sex)
+            (Result.sex == sex)
         )
 
         if results.count() == 0:
@@ -19887,12 +19897,15 @@ class MainWindow(QMainWindow):
     def open_manual_net_draw(self, stage):
         """Открытие диалога ручной жеребьевки сетки"""
         import manual_choice
+
         if not self.current_title_id:
             QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование")
             return
 
+        sex = self.get_active_sex()
+
         stage_name = stage
-        dialog = manual_choice.ManualNetDrawDialog(self, self.current_title_id, stage_name, self.current_sex)
+        dialog = manual_choice.ManualNetDrawDialog(self, self.current_title_id, stage_name, sex)
         dialog.exec_()
 #==========================================
     def manual_drawing_for_stage(self, stage):
