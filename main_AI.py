@@ -6634,6 +6634,7 @@ class MainWindow(QMainWindow):
             return
         
         stages = System.select().where(System.title_id == self.current_title_id).order_by(System.id)
+        
         for stage in stages:
             self.schedule_stage_combo.addItem(stage.stage)
         
@@ -6727,9 +6728,11 @@ class MainWindow(QMainWindow):
         # Синхронизируем с бегунками
         self.sync_schedule_stage_to_runner(stage_name)
 
+        sex = 'mix' if stage_name == 'Смешанные пары' else self.current_sex 
+
         system = System.get_or_none(
             (System.title_id == self.current_title_id) &
-            (System.sex == self.current_sex) &
+            (System.sex == sex) &
             (System.stage == stage_name)
         )
         if not system:
@@ -33575,9 +33578,11 @@ class MainWindow(QMainWindow):
             return
         
         sex = self.current_sex if self.current_sex else "man"
+
         stages = System.select().where(
             (System.title_id == self.current_title_id) &
-            (System.sex == sex)
+            (System.sex == sex) |
+            (System.sex == 'mix')
         ).order_by(System.id)
         
         for stage in stages:
@@ -33589,30 +33594,30 @@ class MainWindow(QMainWindow):
             self.stage_for_runner_combo.setCurrentIndex(0)
             self.sync_runner_stage_to_schedule(self.stage_for_runner_combo.currentText())
 
-    def update_schedule_stages(self):
-        """Обновление списка этапов для расписания с учётом пола"""
-        self.schedule_stage_combo.blockSignals(True)
-        self.schedule_stage_combo.clear()
+    # def update_schedule_stages(self):
+    #     """Обновление списка этапов для расписания с учётом пола"""
+    #     self.schedule_stage_combo.blockSignals(True)
+    #     self.schedule_stage_combo.clear()
         
-        if not self.current_title_id:
-            self.schedule_stage_combo.blockSignals(False)
-            return
+    #     if not self.current_title_id:
+    #         self.schedule_stage_combo.blockSignals(False)
+    #         return
         
-        sex = self.current_sex if self.current_sex else "man"
-        stages = System.select().where(
-            (System.title_id == self.current_title_id) &
-            (System.sex == sex)
-        ).order_by(System.id)
+    #     sex = self.current_sex if self.current_sex else "man"
+    #     stages = System.select().where(
+    #         (System.title_id == self.current_title_id) &
+    #         (System.sex == sex)
+    #     ).order_by(System.id)
         
-        for stage in stages:
-            self.schedule_stage_combo.addItem(stage.stage)
+    #     for stage in stages:
+    #         self.schedule_stage_combo.addItem(stage.stage)
         
-        self.schedule_stage_combo.blockSignals(False)
+    #     self.schedule_stage_combo.blockSignals(False)
         
-        if self.schedule_stage_combo.count() > 0:
-            self.schedule_stage_combo.setCurrentIndex(0)
-            self.sync_schedule_stage_to_runner(self.schedule_stage_combo.currentText())
-            self.on_schedule_stage_changed()
+    #     if self.schedule_stage_combo.count() > 0:
+    #         self.schedule_stage_combo.setCurrentIndex(0)
+    #         self.sync_schedule_stage_to_runner(self.schedule_stage_combo.currentText())
+    #         self.on_schedule_stage_changed()
 
     def on_runner_stage_changed(self, stage_name):
         """Обработчик изменения этапа для бегунков"""
@@ -33717,7 +33722,10 @@ class MainWindow(QMainWindow):
             return
         if hasattr(self, 'schedule_stage_combo'):
             # Проверяем, существует ли такой этап для текущего пола
-            sex = self.current_sex if self.current_sex else "man"
+            if stage_name == "Смешанные пары":
+                sex = 'mix'
+            else:
+                sex = self.current_sex if self.current_sex else "man"
             stage_exists = System.get_or_none(
                 (System.title_id == self.current_title_id) &
                 (System.stage == stage_name) &
@@ -33741,7 +33749,10 @@ class MainWindow(QMainWindow):
             return
         if hasattr(self, 'stage_for_runner_combo'):
             # Проверяем, существует ли такой этап для текущего пола
-            sex = self.current_sex if self.current_sex else "man"
+            if stage_name == "Смешанные пары":
+                sex = 'mix'
+            else:
+                sex = self.current_sex if self.current_sex else "man"
             stage_exists = System.get_or_none(
                 (System.title_id == self.current_title_id) &
                 (System.stage == stage_name) &
