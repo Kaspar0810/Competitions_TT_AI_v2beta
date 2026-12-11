@@ -21,6 +21,26 @@ class EditStagesDialog(QDialog):
     3. Перемещение игроков в полуфиналах (с учетом сыгранных матчей)
     4. Перемещение игроков в финалах
     """
+
+    PAIRS_STAGES = ("Мужские пары", "Женские пары", "Смешанные пары")
+
+    def _sex_for_stage(self, stage_name):
+        """Возвращает man/woman/mix для этапа.
+
+        Для парных этапов — по имени этапа; иначе — self.current_sex.
+        """
+        if not stage_name:
+            return self.current_sex or "man"
+        if stage_name == "Мужские пары":
+            return "man"
+        if stage_name == "Женские пары":
+            return "woman"
+        if stage_name == "Смешанные пары":
+            return "mix"
+        return self.current_sex or "man"
+
+    def _stage_sex_label(self, sex):
+        return {"man": "М", "woman": "Ж", "mix": "СмП"}.get(sex, "")
     
     def __init__(self, parent=None, title_id=None, sex=None):
         super().__init__(parent)
@@ -380,25 +400,35 @@ class EditStagesDialog(QDialog):
                 self.title_info_label.setText("Соревнование: не найдено")
 # ==========================    
     def load_stages(self):
-        """Загрузка списка этапов"""
+        """Загрузка списка этапов (включая смешанные пары, независимо от пола)."""
+        self.stage_combo.blockSignals(True)
         self.stage_combo.clear()
-        
+
         if not self.title_id:
+            self.stage_combo.blockSignals(False)
             return
-        
+
         try:
-            stages = System.select().where((System.title_id == self.title_id) & (System.sex == self.current_sex)).order_by(System.id)
+            stages = (
+                System.select()
+                .where(System.title_id == self.title_id)
+                .order_by(System.sex, System.id)
+            )
+
             for stage in stages:
-                self.stage_combo.addItem(stage.stage, stage.id)
-            
-            if self.stage_combo.count() > 0:
-                # Обновить список доступных для добавления этапов
-                self._refresh_available_stages()
-                self.stage_combo.setCurrentIndex(0)
-                
-                
+                sex_label = self._stage_sex_label(stage.sex)
+                label = f"[{sex_label}] {stage.stage}" if sex_label else stage.stage
+                self.stage_combo.addItem(label, stage.id)
+
         except Exception as e:
             print(f"Ошибка загрузки этапов: {e}")
+        finally:
+            self.stage_combo.blockSignals(False)
+
+        if self.stage_combo.count() > 0:
+            self._refresh_available_stages()
+            self.stage_combo.setCurrentIndex(0)
+            self.on_stage_changed(self.stage_combo.currentText())
     # ==================================================================
     # ДОБАВЛЕНИЕ ЭТАПА
     # ==================================================================
@@ -413,8 +443,7 @@ class EditStagesDialog(QDialog):
         try:
             existing = {
                 s.stage for s in System.select().where(
-                    (System.title_id == self.title_id) &
-                    (System.sex == self.current_sex)
+                    System.title_id == self.title_id
                 )
             }
         except Exception:
@@ -426,6 +455,7 @@ class EditStagesDialog(QDialog):
             "Квалификация. 1-й полуфинал",
             "Квалификация. 2-й полуфинал",
             "Одна таблица",
+            "Смешанные пары",                # ← NEW
         ]
 
         for name in candidates:
@@ -741,26 +771,37 @@ class EditStagesDialog(QDialog):
         except Exception as e:
             print(f"_after_stage_added: {e}")
 
-    def on_stage_changed(self, stage_name):
-        self.current_stage = stage_name
-        if not stage_name:
-            return
+    def on_stage_changed(self, _label_or_stage):
+        """Загрузка этапа по выбранному System (по userData = System.id)."""
+        system_id = self.stage_combo.currentData()
 
-        try:
+        if not system_id:
+            # fallback для старого поведения: ищем по тексту
+            text = (_label_or_stage or "").strip()
+            for pfx in ("[СмП] ", "[М] ", "[Ж] "):
+                if text.startswith(pfx):
+                    text = text[len(pfx):]
+                    break
             self.current_system = System.get_or_none(
                 (System.title_id == self.title_id) &
-                (System.stage == stage_name) &
-                (System.sex == self.current_sex)
+                (System.stage == text)
             )
+        else:
+            self.current_system = System.get_or_none(System.id == system_id)
 
-            if self.current_system:
-                self.load_groups()
-                self.load_players_for_move_tab()
-                self.load_players_for_add()
-                self.update_add_player_tab()  # <-- добавить
+        if not self.current_system:
+            return
 
-                self.add_player_btn.setEnabled(True)
+        # актуализируем current_stage и current_sex под выбранный System
+        self.current_stage = self.current_system.stage
+        self.current_sex   = self.current_system.sex        # ← man / woman / mix
 
+        try:
+            self.load_groups()
+            self.load_players_for_move_tab()
+            self.load_players_for_add()
+            self.update_add_player_tab()
+            self.add_player_btn.setEnabled(True)
         except Exception as e:
             print(f"Ошибка загрузки этапа: {e}")
  # =======================   
@@ -829,7 +870,9 @@ class EditStagesDialog(QDialog):
         """Загрузка игроков группы в таблицу"""
         if not self.current_system:
             return
-        
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+                    
+                    
         self.group_table.setRowCount(0)
         
         try:
@@ -840,31 +883,67 @@ class EditStagesDialog(QDialog):
                 (Game_list.number_group == group_name)
             ).order_by(Game_list.rank_num_player)
             
-            self.group_table.setRowCount(query.count())
+            self.group_table.setRowCount(query.count()) 
             
             for row, gp in enumerate(query):
-                player = Player.get_or_none(Player.id == gp.player_group.id)
-                if not player:
-                    continue
+                if group_name in pairs_list:
+                    player = Players_double.get_or_none(Players_double.id == gp.player_double_id)
+                    if not player:
+                        continue
+                    # Номер позиции
+                    self.group_table.setItem(row, 0, QTableWidgetItem(str(gp.rank_num_player)))                                    
+                    # Имя игрока
+                    name_item = QTableWidgetItem(player.para_full or player.para_shot)
+                    if player.para_full == "X" or player.para_shot == "X":
+                        name_item.setBackground(QBrush(QColor(255, 200, 200)))
+                        name_item.setForeground(QBrush(QColor(150, 0, 0)))
+                    self.group_table.setItem(row, 1, name_item)                                   
+                    # # Город
+                    # self.group_table.setItem(row, 2, QTableWidgetItem(player.city or ""))                                    
+                    # Регион
+                    self.group_table.setItem(row, 3, QTableWidgetItem(player.region_main or ""))                                    
+                    # Рейтинг
+                    self.group_table.setItem(row, 4, QTableWidgetItem(str(player.r_sum) if player.r_sum else "0"))                    
+                else:  
+                    player = Player.get_or_none(Player.id == gp.player_group_id)
+                    if not player:
+                        continue
+                    # Номер позиции
+                    self.group_table.setItem(row, 0, QTableWidgetItem(str(gp.rank_num_player)))                                    
+                    # Имя игрока
+                    name_item = QTableWidgetItem(player.fio or player.player)
+                    if player.fio == "X" or player.player == "X":
+                        name_item.setBackground(QBrush(QColor(255, 200, 200)))
+                        name_item.setForeground(QBrush(QColor(150, 0, 0)))
+                    self.group_table.setItem(row, 1, name_item)                                   
+                    # Город
+                    self.group_table.setItem(row, 2, QTableWidgetItem(player.city or ""))                                    
+                    # Регион
+                    self.group_table.setItem(row, 3, QTableWidgetItem(player.region or ""))                                    
+                    # Рейтинг
+                    self.group_table.setItem(row, 4, QTableWidgetItem(str(player.rank) if player.rank else "0"))
+
+                # if not player:
+                #     continue
                 
-                # Номер позиции
-                self.group_table.setItem(row, 0, QTableWidgetItem(str(gp.rank_num_player)))
+                # # Номер позиции
+                # self.group_table.setItem(row, 0, QTableWidgetItem(str(gp.rank_num_player)))
                 
-                # Имя игрока
-                name_item = QTableWidgetItem(player.fio or player.player)
-                if player.fio == "X" or player.player == "X":
-                    name_item.setBackground(QBrush(QColor(255, 200, 200)))
-                    name_item.setForeground(QBrush(QColor(150, 0, 0)))
-                self.group_table.setItem(row, 1, name_item)
+                # # Имя игрока
+                # name_item = QTableWidgetItem(player.fio or player.player)
+                # if player.fio == "X" or player.player == "X":
+                #     name_item.setBackground(QBrush(QColor(255, 200, 200)))
+                #     name_item.setForeground(QBrush(QColor(150, 0, 0)))
+                # self.group_table.setItem(row, 1, name_item)
                 
-                # Город
-                self.group_table.setItem(row, 2, QTableWidgetItem(player.city or ""))
+                # # Город
+                # self.group_table.setItem(row, 2, QTableWidgetItem(player.city or ""))
                 
-                # Регион
-                self.group_table.setItem(row, 3, QTableWidgetItem(player.region or ""))
+                # # Регион
+                # self.group_table.setItem(row, 3, QTableWidgetItem(player.region or ""))
                 
-                # Рейтинг
-                self.group_table.setItem(row, 4, QTableWidgetItem(str(player.rank) if player.rank else "0"))
+                # # Рейтинг
+                # self.group_table.setItem(row, 4, QTableWidgetItem(str(player.rank) if player.rank else "0"))
                 
             # Настраиваем внешний вид
             self.group_table.resizeColumnsToContents()
@@ -1749,20 +1828,11 @@ class EditStagesDialog(QDialog):
                 groups[group] = []
             groups[group].append(gp)
         
-        # Удаляем старые результаты для этого этапа
-        if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]:
-            Result.delete().where(
-                (Result.title_id == self.title_id) &
-                (Result.system_stage == system.stage) &
-                (Result.sex == self.current_sex)
-            ).execute()
-        else:
-            Result.delete().where(
-                (Result.title_id == self.title_id) &
-                (Result.number_group == system.stage) &
-                (Result.sex == self.current_sex)
-            ).execute()
-        
+        Result.delete().where(
+            (Result.title_id == self.title_id) &
+            (Result.system_id == system.id)
+        ).execute()
+
         # Создаем новые матчи для каждой группы
         for group_name, players in groups.items():
             # Сортируем по позиции
@@ -1780,7 +1850,6 @@ class EditStagesDialog(QDialog):
                 continue
             
             # Получаем туры
-            # tours = self.get_tours_list(total_players)
             tours = self.parent.tours_list(total_players)
             
             # Создаем матчи
@@ -1843,16 +1912,21 @@ class EditStagesDialog(QDialog):
 
     def recreate_olympic_matches(self, system, game_players):
         """Пересоздание матчей для олимпийской системы с сохранением результатов"""
-        if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]:
-            Result.delete().where(
-                (Result.title_id == self.title_id) &
-                (Result.system_stage == system.stage)
-            ).execute()
-        else:
-            Result.delete().where(
-                (Result.title_id == self.title_id) &
-                (Result.number_group == system.stage)
-            ).execute()
+        # if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]:
+        #     Result.delete().where(
+        #         (Result.title_id == self.title_id) &
+        #         (Result.system_stage == system.stage)
+        #     ).execute()
+        # else:
+        #     Result.delete().where(
+        #         (Result.title_id == self.title_id) &
+        #         (Result.number_group == system.stage)
+        #     ).execute()
+
+        Result.delete().where(
+            (Result.title_id == self.title_id) &
+            (Result.system_id == system.id)
+        ).execute()
 
         max_player = system.max_player
         total_players = game_players.count()
@@ -2088,6 +2162,7 @@ class EditStagesDialog(QDialog):
 
     def recreate_matches_for_stage(self, stage_name):
         """Пересоздание матчей для этапа после изменений"""
+
         system = System.get_or_none(
             (System.title_id == self.title_id) &
             (System.sex == self.current_sex) &
