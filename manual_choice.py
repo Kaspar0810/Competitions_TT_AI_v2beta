@@ -2828,14 +2828,6 @@ class ManualNetDrawDialog(QDialog):
                 self.close()
                 return
             
-        # if self.stage_name == 'Пары':
-        #     if self.sex == "man":
-        #         self.stage_name = "Мужские пары"
-        #     elif self.sex == 'woman':
-        #         self.stage_name = "Женские пары"
-        #     else:
-        #         self.stage_name = "Смешанные пары"
-
         self.current_system = System.get_or_none(
             (System.title_id == self.title_id) &
             (System.stage == self.stage_name) &
@@ -3043,119 +3035,6 @@ class ManualNetDrawDialog(QDialog):
             self.current_player = None
             self.players = []
             self.update_player_info(None)
-
-    # def load_players_pairs(self):
-    #     """Загрузка пар для текущего финала парного разряда"""
-    #     if not self.current_system:
-    #         return
-
-    #     self.players.clear()
-    #     try:
-    #         self.players_list.clear()
-    #     except RuntimeError:
-    #         self.players_list = QListWidget()
-
-    #     # Определяем источник мест для пар
-    #     # Для парных соревнований используем реальные места из Players_double
-    #     # либо простую логику: все пары, отсортированные по r_sum
-    #     try:
-    #         # Пытаемся получить информацию о местах через родительский метод
-    #         # (если он адаптирован для пар) или используем fallback
-    #         final_info = None
-    #         if hasattr(self.parent, 'real_place_for_final_pairs'):
-    #             final_info = self.parent.real_place_for_final_pairs(self.stage_name)
-    #         elif hasattr(self.parent, 'real_place_for_final'):
-    #             # Пробуем вызвать стандартный метод (может вернуть места для пар)
-    #             try:
-    #                 final_info = self.parent.real_place_for_final(self.stage_name)
-    #             except Exception:
-    #                 final_info = None
-    #     except Exception as e:
-    #         print(f"Ошибка получения данных о местах: {e}")
-    #         final_info = None
-
-    #     # Определяем список мест, которые выходят в этот финал
-    #     if final_info and 'place_stage' in final_info:
-    #         nums = final_info['place_stage']
-    #         stage_exit = final_info.get('stage_exit', '')
-    #     else:
-    #         # Fallback: берём все пары данного вида
-    #         nums = None
-    #         stage_exit = ''
-
-    #     # Определяем вид пары из комбобокса, если есть
-    #     vid = "man"  # по умолчанию
-    #     if hasattr(self.parent, 'double_vid_combo'):
-    #         vid_text = self.parent.double_vid_combo.currentText()
-    #         if vid_text == "мужские":
-    #             vid = "man"
-    #         elif vid_text == "женские":
-    #             vid = "woman"
-    #         elif vid_text == "смешанные":
-    #             vid = "mix"
-
-    #     # Загружаем пары из Players_double
-    #     # query = Players_double.select().where(
-    #     #     (Players_double.title_id == self.title_id) &
-    #     #     (Players_double.double_vid == vid)
-    #     # )
-    #     query = (Players_double
-    #      .select()
-    #      .where(
-    #          (Players_double.title_id == self.title_id) &
-    #          (Players_double.double_vid == vid) &
-    #          ~((Players_double.player_1 == "X") & (Players_double.player_2 == "X"))
-    #      ))
-
-    #     # Если есть места из final_info, фильтруем по ним (используем поле posev или r_sum)
-    #     # Для пар обычно используются все пары, участвующие в финале
-    #     query = query.order_by(Players_double.r_sum.desc())
-
-    #     # Собираем данные пар
-    #     players_data = []
-    #     for double in query:
-    #         # Формируем имя пары для отображения
-    #         name = double.para_shot or f"{double.player_1} / {double.player_2}"
-    #         region = double.region_main or ""
-    #         rank = double.r_sum or 0
-
-    #         players_data.append({
-    #             'pair_id': double.id,               # ID пары
-    #             'choice_id': None,                  # для пар не используется Choice
-    #             'player_id': double.id,             # используем id пары как player_id
-    #             'name': name,                       # ФИО пары (сокращённо)
-    #             'full_name': double.para_full or f"{double.player_1} / {double.player_2}",
-    #             'city': region,                     # регион как "город"
-    #             'region': region,                   # регион
-    #             'rank': rank,                       # сумма рейтинга
-    #             'group': 1,                         # для пар одна группа
-    #             'position': double.posev or 0,      # текущий посев
-    #             'place': 0,
-    #             'coach': "",                        # тренер для пар не используется
-    #             'sex': vid,
-    #             'player_1': double.player_1,
-    #             'player_2': double.player_2,
-    #         })
-
-    #     # Сортировка: по рейтингу (убывание)
-    #     players_data.sort(key=lambda x: x['rank'], reverse=True)
-
-    #     import copy
-    #     self.all_players = copy.deepcopy(players_data)
-
-    #     # Устанавливаем текущего игрока (пару) и список оставшихся
-    #     if players_data:
-    #         self.current_player = players_data[0]
-    #         self.players = players_data[1:]
-    #         self.update_player_info(self.current_player)
-    #         self.update_players_list()
-    #         self.highlight_posev()
-    #         self.highlight_conflicts(self.current_player)
-    #     else:
-    #         self.current_player = None
-    #         self.players = []
-    #         self.update_player_info(None)
-    #         self.update_players_list()
 
     def load_players_pairs(self):
         """Загрузка пар для текущего финала парного разряда.
@@ -3860,7 +3739,7 @@ class ManualNetDrawDialog(QDialog):
                         player_double_id=data['player_id'],
                         system_id=self.current_system.id,
                         title_id=self.title_id,
-                        sex=self.sex if self.sex else "man"
+                        sex=self.sex
                     )
                 else:
                     Game_list.create(
@@ -3869,7 +3748,7 @@ class ManualNetDrawDialog(QDialog):
                         player_group_id=data['player_id'],
                         system_id=self.current_system.id,
                         title_id=self.title_id,
-                        sex=self.sex if self.sex else "man"
+                        sex=self.sex
                     )
 
             # # 7. Создаём туры и матчи заполняем Results
