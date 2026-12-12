@@ -24,6 +24,52 @@ class EditStagesDialog(QDialog):
 
     PAIRS_STAGES = ("Мужские пары", "Женские пары", "Смешанные пары")
 
+    def _is_pairs_stage(self, stage_name=None):
+        stage_name = stage_name or self.current_stage
+        return stage_name in self.PAIRS_STAGES
+
+    def _is_pairs_system(self, system=None):
+        system = system or self.current_system
+        return bool(system and (system.sex == "mix" or system.stage in self.PAIRS_STAGES))
+
+    def _get_participant(self, gp):
+        """Возвращает Player или Players_double для записи Game_list."""
+        try:
+            if gp.player_double_id:
+                return Players_double.get_or_none(Players_double.id == gp.player_double_id)
+            if gp.player_group_id:
+                return Player.get_or_none(Player.id == gp.player_group_id)
+        except Exception:
+            pass
+        return None
+
+    def _participant_name(self, participant):
+        """Отображаемое имя участника (одиночка / пара)."""
+        if not participant:
+            return "?"
+        if isinstance(participant, Players_double):
+            return participant.para_full or participant.para_shot or f"{participant.player_1} / {participant.player_2}"
+        # Player
+        fio = participant.fio or participant.player
+        if participant.city:
+            return f"{fio}/{participant.city}"
+        return fio
+
+    def _participant_short(self, participant):
+        """Сокращённое имя (для UI): пара — para_shot; игрок — fio."""
+        if not participant:
+            return "?"
+        if isinstance(participant, Players_double):
+            return participant.para_shot or participant.para_full or f"{participant.player_1} / {participant.player_2}"
+        return participant.fio or participant.player
+
+    def _participant_id(self, participant):
+        """ID участника для Game_list: Player.id или Players_double.id."""
+        return getattr(participant, 'id', None)
+
+    def _is_pairs_game_row(self, gp):
+        return bool(getattr(gp, 'player_double_id', None))
+
     def _sex_for_stage(self, stage_name):
         """Возвращает man/woman/mix для этапа.
 
@@ -953,6 +999,10 @@ class EditStagesDialog(QDialog):
     
     def load_players_for_move_tab(self):
         """Загрузка игроков для вкладки перемещения"""
+
+        pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+        stage = self.current_stage 
+
         self.groups_tree.clear()
         
         if not self.current_system:
@@ -1051,10 +1101,17 @@ class EditStagesDialog(QDialog):
                 group_item.setData(0, Qt.UserRole, {"type": "group", "name": self.current_stage})
                 
                 for gp in players:
-                    player = Player.get_or_none(Player.id == gp.player_group.id)
+                    if stage in pairs_list:
+                        player = Players_double.get_or_none(Players_double.id == gp.player_double_id.id)
+                    else: 
+                        player = Player.get_or_none(Player.id == gp.player_group.id) 
+
                     if player:
                         player_item = QTreeWidgetItem(group_item)
-                        player_name = player.fio or player.player
+                        if stage in pairs_list:
+                            player_name = player.para_full or player.para_shot
+                        else:
+                            player_name = player.fio or player.player
                         if player_name == "X":
                             player_item.setText(0, f"❌ {player_name} (посев: {gp.rank_num_player})")
                             player_item.setForeground(0, QBrush(QColor(150, 0, 0)))
@@ -1075,41 +1132,52 @@ class EditStagesDialog(QDialog):
             print(f"Ошибка загрузки игроков для перемещения: {e}")
     
     def load_players_for_add(self):
-        """Загрузка игроков для добавления"""
         self.player_to_add_combo.clear()
-        
-        if not self.title_id:
-            return
-        
+        if not self.title_id or not self.current_system:
+            if self.current_system is None:
+                return
         try:
-            # Получаем всех игроков соревнования, которые еще не размещены
-            existing_players = set()
-            
-            # Получаем уже размещенных игроков
-            if self.current_system:
-                game_players = Game_list.select().where(
-                    (Game_list.title_id == self.title_id) &
-                    (Game_list.system_id == self.current_system.id)
+            is_pairs = self._is_pairs_system(self.current_system)
+            used_ids = set()
+            for gp in Game_list.select().where(
+                (Game_list.title_id == self.title_id) &
+                (Game_list.system_id == self.current_system.id)
+            ):
+                if is_pairs and gp.player_double_id:
+                    used_ids.add(gp.player_double_id)
+                elif not is_pairs and gp.player_group_id:
+                    used_ids.add(gp.player_group_id)
+
+            if is_pairs:
+                items = Players_double.select().where(
+                    (Players_double.title_id == self.title_id) &
+                    (Players_double.double_vid == self.current_sex) &
+                    ~((Players_double.player_1 == "X") & (Players_double.player_2 == "X"))
                 )
-                for gp in game_players:
-                    if gp.player_group:
-                        existing_players.add(gp.player_group.id)
-            
-            # Получаем всех игроков
-            all_players = Player.select().where(Player.title_id == self.title_id)
-            
-            for player in all_players:
-                if player.id not in existing_players and player.player != "X":
+                for d in items:
+                    if d.id in used_ids:
+                        continue
                     self.player_to_add_combo.addItem(
-                        f"{player.fio or player.player} ({player.city or ''})",
-                        player.id
+                        d.para_full or d.para_shot, d.id
                     )
-            
+            else:
+                items = Player.select().where(
+                    (Player.title_id == self.title_id) &
+                    (Player.sex == self.current_sex) &
+                    (Player.only_pairs == False) &
+                    (Player.player != "X")
+                )
+                for p in items:
+                    if p.id in used_ids:
+                        continue
+                    self.player_to_add_combo.addItem(
+                        f"{p.fio or p.player} ({p.city or ''})", p.id
+                    )
+
             if self.player_to_add_combo.count() == 0:
-                self.player_to_add_combo.addItem("Нет доступных игроков")
-            
+                self.player_to_add_combo.addItem("Нет доступных участников")
         except Exception as e:
-            print(f"Ошибка загрузки игроков: {e}")
+            print(f"Ошибка загрузки участников: {e}")
     
     def on_target_group_changed(self, group_name):
         """Обновление списка позиций при выборе группы"""
@@ -1186,13 +1254,15 @@ class EditStagesDialog(QDialog):
             self.shift_players_after_insert(group_name, position, -1)
         
         # Добавляем нового игрока
+        is_pairs = self._is_pairs_system(self.current_system)
         Game_list.create(
             number_group=group_name,
             rank_num_player=position,
-            player_group=player_id,
+            player_group=player_id if not is_pairs else None,
+            player_double_id=player_id if is_pairs else None,
             system_id=self.current_system.id,
             title_id=self.title_id,
-            sex=self.current_system.sex
+            sex=self.current_system.sex,
         )
         
         # Сдвигаем игроков после вставки
@@ -1314,18 +1384,20 @@ class EditStagesDialog(QDialog):
             # Показываем информацию об игроке
             player_id = data.get("id")
             if player_id:
-                player = Player.get_or_none(Player.id == player_id)
-                if player:
-                    info_text = f"""
-                    👤 Игрок: {player.fio or player.player}
-                    🏙️ Город: {player.city or '—'}
-                    📍 Регион: {player.region or '—'}
-                    📊 Рейтинг: {player.rank or 0}
-                    🎯 Разряд: {player.razryad or '—'}
-                    📁 Группа: {data.get('group', '—')}
-                    📍 Позиция: {data.get('position', '—')}
-                    """
-                    self.player_info_label.setText(info_text)
+                if self._is_pairs_system(self.current_system):
+                    d = Players_double.get_or_none(Players_double.id == player_id)
+                    if d:
+                        info_text = f"""
+                        👥 Пара: {d.para_full or d.para_shot}
+                        🏙️ Регион: {d.region_main or '—'}
+                        📊 Σ рейтинга: {d.r_sum or 0}
+                        📁 Группа: {data.get('group', '—')}
+                        📍 Позиция: {data.get('position', '—')}
+                        """
+                        self.player_info_label.setText(info_text)
+                        self.load_player_matches(player_id)
+                else:
+                    player = Player.get_or_none(Player.id == player_id)
                     
                     # Загружаем информацию о матчах
                     self.load_player_matches(player_id)
@@ -1336,33 +1408,35 @@ class EditStagesDialog(QDialog):
             self.move_down_btn.setEnabled(False)
             self.player_info_label.setText("Выберите игрока в дереве")
     
-    def load_player_matches(self, player_id):
-        """Загрузка информации о матчах игрока"""
+    def load_player_matches(self, participant_id):
         try:
-            player = Player.get_by_id(player_id)
-            player_fio = player.fio or player.player
-            
-            # Ищем матчи, где участвовал игрок
+            if self._is_pairs_system(self.current_system):
+                d = Players_double.get_or_none(Players_double.id == participant_id)
+                if not d:
+                    self.matches_info_label.setText("Пара не найдена")
+                    return
+                name_filter = d.para_full or d.para_shot
+            else:
+                p = Player.get_by_id(participant_id)
+                name_filter = p.fio or p.player
+
             matches = Result.select().where(
                 (Result.title_id == self.title_id) &
-                ((Result.player1.contains(player_fio)) | 
-                 (Result.player2.contains(player_fio)))
+                ((Result.player1.contains(name_filter)) |
+                (Result.player2.contains(name_filter)))
             ).order_by(Result.number_group, Result.tours)
-            
+
             if matches.count() == 0:
                 self.matches_info_label.setText("Нет сыгранных матчей")
                 return
-            
-            # Формируем список матчей
-            match_text = ""
-            for match in matches:
-                opponent = match.player2 if player_fio in match.player1 else match.player1
-                score = match.score_in_game if match.score_in_game else "—"
-                winner = "✅" if match.winner and (player_fio in match.winner) else "❌"
-                match_text += f"{match.number_group} | {winner} vs {opponent} | {score}\n"
-            
-            self.matches_info_label.setText(match_text)
-            
+
+            lines = []
+            for m in matches:
+                opponent = m.player2 if name_filter in (m.player1 or "") else m.player1
+                score = m.score_in_game or "—"
+                ok = "✅" if m.winner and name_filter in m.winner else "❌"
+                lines.append(f"{m.number_group} | {ok} vs {opponent} | {score}")
+            self.matches_info_label.setText("\n".join(lines))
         except Exception as e:
             print(f"Ошибка загрузки матчей: {e}")
             self.matches_info_label.setText("Ошибка загрузки матчей")
@@ -1430,150 +1504,132 @@ class EditStagesDialog(QDialog):
             QMessageBox.critical(self, "Ошибка", f"Не удалось обменять игроков: {str(e)}")
     
     def swap_players_in_db(self, player1_id, player2_id, group1, group2, pos1, pos2):
-        """Обмен игроков в базе данных с обновлением Game_list, Choice и Result"""
-        try:
-            # Получаем объекты игроков для их ФИО
-            player1 = Player.get_or_none(Player.id == player1_id)
-            player2 = Player.get_or_none(Player.id == player2_id)
-            if not player1 or not player2:
-                raise ValueError("Игроки не найдены")
+        """Обмен двух участников местами. Работает для Player и Players_double."""
+        is_pairs = self._is_pairs_system(self.current_system)
 
-            # Формируем старые и новые ФИО (с городом)
-            old_fio1 = player1.fio_city or self.format_fio_city(player1.fio, player1.city)
-            old_fio2 = player2.fio_city or self.format_fio_city(player2.fio, player2.city)
+        with db.atomic():
+            # ─── объекты для имён ───
+            if is_pairs:
+                p1_obj = Players_double.get_or_none(Players_double.id == player1_id)
+                p2_obj = Players_double.get_or_none(Players_double.id == player2_id)
+            else:
+                p1_obj = Player.get_or_none(Player.id == player1_id)
+                p2_obj = Player.get_or_none(Player.id == player2_id)
 
-            # Начинаем транзакцию
-            with db.atomic():
-                # --- 1. Обновляем Game_list ---
-                gp1 = Game_list.get_or_none(
-                    (Game_list.title_id == self.title_id) &
-                    (Game_list.system_id == self.current_system.id) &
-                    (Game_list.player_group == player1_id) &
-                    (Game_list.number_group == group1) &
-                    (Game_list.sex == self.current_sex)
-                )
-                gp2 = Game_list.get_or_none(
-                    (Game_list.title_id == self.title_id) &
-                    (Game_list.system_id == self.current_system.id) &
-                    (Game_list.player_group == player2_id) &
-                    (Game_list.number_group == group2) &
-                    (Game_list.sex == self.current_sex)
-                )
+            if not p1_obj or not p2_obj:
+                raise ValueError("Участники не найдены")
 
-                if not gp1 or not gp2:
-                    # Пытаемся найти через Choice для полуфиналов или финалов (альтернативный путь)
-                    # ... (существующий код для полуфиналов и финалов)
-                    # В этом блоке также нужно обновить Result после обмена
-                    # Для простоты, если мы попали в этот блок, то после обмена Choice и Game_list нужно вызвать обновление Result
-                    # Но здесь мы оставим существующую логику, но добавим вызов обновления Result в конце
-                    # Однако лучше унифицировать: сначала обновить Game_list и Choice, а потом Result
-                    pass
+            old_name1 = self._participant_name(p1_obj)
+            old_name2 = self._participant_name(p2_obj)
 
-                # Стандартный обмен через Game_list
-                temp_group = gp1.number_group
-                temp_pos = gp1.rank_num_player
+            # ─── Game_list ───
+            id_filter_1 = (Game_list.player_double_id == player1_id) if is_pairs \
+                else (Game_list.player_group == player1_id)
+            id_filter_2 = (Game_list.player_double_id == player2_id) if is_pairs \
+                else (Game_list.player_group == player2_id)
 
-                gp1.number_group = gp2.number_group
-                gp1.rank_num_player = gp2.rank_num_player
-                gp2.number_group = temp_group
-                gp2.rank_num_player = temp_pos
+            gp1 = Game_list.get_or_none(
+                (Game_list.title_id == self.title_id) &
+                (Game_list.system_id == self.current_system.id) &
+                id_filter_1 &
+                (Game_list.number_group == group1)
+            )
+            gp2 = Game_list.get_or_none(
+                (Game_list.title_id == self.title_id) &
+                (Game_list.system_id == self.current_system.id) &
+                id_filter_2 &
+                (Game_list.number_group == group2)
+            )
 
-                gp1.save()
-                gp2.save()
+            if not gp1 or not gp2:
+                raise ValueError("Записи Game_list не найдены")
 
-                # --- 2. Обновляем Choice (посев) ---
-                # Находим Choice для обоих игроков
-                choice1 = Choice.get_or_none(
+            # обмен позиций
+            tmp_group = gp1.number_group
+            tmp_pos   = gp1.rank_num_player
+            gp1.number_group    = gp2.number_group
+            gp1.rank_num_player = gp2.rank_num_player
+            gp2.number_group    = tmp_group
+            gp2.rank_num_player = tmp_pos
+            gp1.save()
+            gp2.save()
+
+            # ─── Choice / Players_double (посев) ───
+            if is_pairs:
+                # Players_double.posev = номер посева
+                Players_double.update(posev=gp1.rank_num_player).where(
+                    Players_double.id == p1_obj.id
+                ).execute()
+                Players_double.update(posev=gp2.rank_num_player).where(
+                    Players_double.id == p2_obj.id
+                ).execute()
+            else:
+                c1 = Choice.get_or_none(
                     (Choice.title_id == self.title_id) &
-                    (Choice.player_choice == player1_id) &
+                    (Choice.player_choice == p1_obj.id) &
                     (Choice.sex == self.current_sex)
                 )
-                choice2 = Choice.get_or_none(
+                c2 = Choice.get_or_none(
                     (Choice.title_id == self.title_id) &
-                    (Choice.player_choice == player2_id) &
+                    (Choice.player_choice == p2_obj.id) &
                     (Choice.sex == self.current_sex)
                 )
+                if c1 and c2:
+                    stage = self.current_stage or ""
+                    if stage == "Квалификация":
+                        c1.posev_group, c2.posev_group = c2.posev_group, c1.posev_group
+                    elif "полуфинал" in stage.lower():
+                        c1.posev_sf, c2.posev_sf = c2.posev_sf, c1.posev_sf
+                        c1.sf_group, c2.sf_group = c2.sf_group, c1.sf_group
+                    else:
+                        c1.posev_final, c2.posev_final = c2.posev_final, c1.posev_final
+                    c1.save()
+                    c2.save()
 
-                if choice1 and choice2:
-                    # Меняем местами номера посева (posev_group, posev_final, posev_sf в зависимости от этапа)
-                    if self.current_stage == "Квалификация":
-                        temp_posev = choice1.posev_group
-                        choice1.posev_group = choice2.posev_group
-                        choice2.posev_group = temp_posev
-                    elif "полуфинал" in self.current_stage.lower():
-                        temp_posev = choice1.posev_sf
-                        choice1.posev_sf = choice2.posev_sf
-                        choice2.posev_sf = temp_posev
-                        # Также обновляем sf_group
-                        temp_group_c = choice1.sf_group
-                        choice1.sf_group = choice2.sf_group
-                        choice2.sf_group = temp_group_c
-                    else:  # финал
-                        temp_posev = choice1.posev_final
-                        choice1.posev_final = choice2.posev_final
-                        choice2.posev_final = temp_posev
-                    choice1.save()
-                    choice2.save()
-
-                # --- 3. Обновляем Result (заменяем имена игроков) ---
-                # Получаем новые ФИО (они не изменились, но для уверенности)
-                new_fio1 = player1.fio_city or self.format_fio_city(player1.fio, player1.city)
-                new_fio2 = player2.fio_city or self.format_fio_city(player2.fio, player2.city)
-
-                # Заменяем в player1
-                Result.update(player1=new_fio1).where(
+            # ─── Result (заменяем имена) ───
+            # старый → новый и наоборот. Обмен = временная метка.
+            temp_marker = "\u0001__SWAP__\u0001"
+            for old, new in ((old_name1, old_name2), (old_name2, old_name1)):
+                Result.update(player1=temp_marker).where(
                     (Result.title_id == self.title_id) &
-                    (Result.player1 == old_fio1) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.player1 == old)
                 ).execute()
-                Result.update(player1=new_fio2).where(
+                Result.update(player1=new).where(
                     (Result.title_id == self.title_id) &
-                    (Result.player1 == old_fio2) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.player1 == temp_marker)
                 ).execute()
-
-                # Заменяем в player2
-                Result.update(player2=new_fio1).where(
+                Result.update(player2=temp_marker).where(
                     (Result.title_id == self.title_id) &
-                    (Result.player2 == old_fio1) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.player2 == old)
                 ).execute()
-                Result.update(player2=new_fio2).where(
+                Result.update(player2=new).where(
                     (Result.title_id == self.title_id) &
-                    (Result.player2 == old_fio2) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.player2 == temp_marker)
                 ).execute()
-
-                # Заменяем в winner
-                Result.update(winner=new_fio1).where(
+                Result.update(winner=temp_marker).where(
                     (Result.title_id == self.title_id) &
-                    (Result.winner == old_fio1) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.winner == old)
                 ).execute()
-                Result.update(winner=new_fio2).where(
+                Result.update(winner=new).where(
                     (Result.title_id == self.title_id) &
-                    (Result.winner == old_fio2) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.winner == temp_marker)
                 ).execute()
-
-                # Заменяем в loser
-                Result.update(loser=new_fio1).where(
+                Result.update(loser=temp_marker).where(
                     (Result.title_id == self.title_id) &
-                    (Result.loser == old_fio1) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.loser == old)
                 ).execute()
-                Result.update(loser=new_fio2).where(
+                Result.update(loser=new).where(
                     (Result.title_id == self.title_id) &
-                    (Result.loser == old_fio2) &
-                    (Result.sex == self.current_sex)
+                    (Result.sex == self.current_sex) &
+                    (Result.loser == temp_marker)
                 ).execute()
-
-            # После транзакции можно обновить интерфейс (перезагрузить данные)
-            QMessageBox.information(self, "Успех", "Игроки успешно обменяны местами с обновлением всех данных")
-
-        except Exception as e:
-            print(f"Ошибка обмена игроков: {e}")
-            raise
         
     def move_player_to_group(self):
         """Переместить игрока в другую группу"""
@@ -1655,57 +1711,55 @@ class EditStagesDialog(QDialog):
             self.load_players_for_move_tab()
     
     def move_player_in_db(self, player_id, from_group, from_pos, to_group, to_pos):
-        """Перемещение игрока в базе данных"""
-        try:
-            # Находим запись в Game_list
-            gp = Game_list.get_or_none(
-                (Game_list.title_id == self.title_id) &
-                (Game_list.system_id == self.current_system.id) &
-                (Game_list.player_group == player_id) &
-                (Game_list.number_group == from_group)
+        """Перемещение участника в другую группу (Player или Players_double)."""
+        is_pairs = self._is_pairs_system(self.current_system)
+        id_filter = (Game_list.player_double_id == player_id) if is_pairs \
+            else (Game_list.player_group == player_id)
+
+        gp = Game_list.get_or_none(
+            (Game_list.title_id == self.title_id) &
+            (Game_list.system_id == self.current_system.id) &
+            id_filter &
+            (Game_list.number_group == from_group)
+        )
+        if not gp:
+            QMessageBox.warning(self, "Ошибка", "Участник не найден в базе данных")
+            return
+
+        self.shift_players_after_insert(to_group, to_pos, 1)
+
+        gp.number_group    = to_group
+        gp.rank_num_player = to_pos
+        gp.save()
+
+        self.shift_players_after_insert(from_group, from_pos + 1, -1)
+
+        if is_pairs:
+            Players_double.update(posev=to_pos).where(
+                Players_double.id == player_id
+            ).execute()
+            return
+
+        # одиночки — Choice
+        if "полуфинал" in (self.current_stage or "").lower():
+            semi_num = 1 if "1-й" in self.current_stage else 2
+            c = Choice.get_or_none(
+                (Choice.title_id == self.title_id) &
+                (Choice.player_choice == player_id) &
+                (Choice.semi_final == semi_num)
             )
-            
-            if not gp:
-                QMessageBox.warning(self, "Ошибка", "Игрок не найден в базе данных")
-                return
-            
-            # Сдвигаем игроков в целевой группе
-            self.shift_players_after_insert(to_group, to_pos, 1)
-            
-            # Перемещаем игрока
-            gp.number_group = to_group
-            gp.rank_num_player = to_pos
-            gp.save()
-            
-            # Сдвигаем игроков в исходной группе после удаления
-            self.shift_players_after_insert(from_group, from_pos + 1, -1)
-            
-            # Если это полуфинал, обновляем Choice
-            if "полуфинал" in self.current_stage.lower():
-                semi_num = 1 if "1-й" in self.current_stage else 2
-                choice = Choice.get_or_none(
-                    (Choice.title_id == self.title_id) &
-                    (Choice.player_choice == player_id) &
-                    (Choice.semi_final == semi_num)
-                )
-                if choice:
-                    choice.sf_group = to_group
-                    choice.posev_sf = to_pos
-                    choice.save()
-            
-            # Если это финал, обновляем Choice
-            elif "финал" in self.current_stage.lower():
-                choice = Choice.get_or_none(
-                    (Choice.title_id == self.title_id) &
-                    (Choice.player_choice == player_id)
-                )
-                if choice and choice.final == self.current_stage:
-                    choice.posev_final = to_pos
-                    choice.save()
-                    
-        except Exception as e:
-            print(f"Ошибка перемещения игрока: {e}")
-            raise
+            if c:
+                c.sf_group   = to_group
+                c.posev_sf   = to_pos
+                c.save()
+        elif "финал" in (self.current_stage or "").lower():
+            c = Choice.get_or_none(
+                (Choice.title_id == self.title_id) &
+                (Choice.player_choice == player_id)
+            )
+            if c and c.final == self.current_stage:
+                c.posev_final = to_pos
+                c.save()
     
     def move_player_up(self):
         """Переместить игрока выше в группе"""
@@ -1765,13 +1819,12 @@ class EditStagesDialog(QDialog):
         self.load_group_players(self.group_combo.currentText())
         self.load_players_for_move_tab()
     
-    def get_player_name(self, player_id):
-        """Получение имени игрока по ID"""
-        try:
-            player = Player.get_by_id(player_id)
-            return player.fio or player.player
-        except:
-            return f"Игрок {player_id}"
+    def get_player_name(self, participant_id):
+        if self._is_pairs_system(self.current_system):
+            d = Players_double.get_or_none(Players_double.id == participant_id)
+            return self._participant_short(d) if d else f"Пара {participant_id}"
+        p = Player.get_or_none(Player.id == participant_id)
+        return self._participant_short(p) if p else f"Игрок {participant_id}"
     
     def refresh_data(self):
         """Обновление всех данных"""
@@ -1820,6 +1873,9 @@ class EditStagesDialog(QDialog):
     
     def recreate_round_robin_matches(self, system, game_players):
         """Пересоздание матчей для круговой системы"""
+        if self._is_pairs_system(system):
+            print("recreate_round_robin_matches: пары играют только олимпийскую систему — пропуск")
+            return
         # Группируем игроков по группам
         groups = {}
         for gp in game_players:
@@ -1911,149 +1967,131 @@ class EditStagesDialog(QDialog):
 
 
     def recreate_olympic_matches(self, system, game_players):
-        """Пересоздание матчей для олимпийской системы с сохранением результатов"""
-        # if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]:
-        #     Result.delete().where(
-        #         (Result.title_id == self.title_id) &
-        #         (Result.system_stage == system.stage)
-        #     ).execute()
-        # else:
-        #     Result.delete().where(
-        #         (Result.title_id == self.title_id) &
-        #         (Result.number_group == system.stage)
-        #     ).execute()
-
+        """Пересоздание матчей для олимпийской системы (одиночки и пары)."""
         Result.delete().where(
             (Result.title_id == self.title_id) &
             (Result.system_id == system.id)
         ).execute()
 
-        max_player = system.max_player
-        total_players = game_players.count()
-        real_players = [gp for gp in game_players if gp.player_group and gp.player_group.player != "X"]
-        
-        # Создаём словарь игроков по позициям
+        is_pairs = self._is_pairs_system(system)
+        max_player = system.max_player or 0
+        if max_player <= 0:
+            return
+
+        # ─── заполняем player_by_pos объектами Player или Players_double ───
         player_by_pos = {}
         for gp in game_players:
-            player = Player.get_or_none(Player.id == gp.player_group.id)
-            if player:
-                player_by_pos[gp.rank_num_player] = player
+            obj = self._get_participant(gp)
+            if obj:
+                player_by_pos[gp.rank_num_player] = obj
 
-        # --- ПЕРВЫЙ РАУНД ---
+        # ─── первый раунд: пары позиций (1,2), (3,4), … ───
         first_round_pairs = []
         for i in range(1, max_player // 2 + 1):
-            pos1 = i * 2 - 1
-            pos2 = i * 2
-            player1 = player_by_pos.get(pos1)
-            player2 = player_by_pos.get(pos2)
-            if player1 and player2:
-                player1_name = f"{player1.fio or player1.player}/{player1.city or ''}" if player1.city else (player1.fio or player1.player)
-                player2_name = f"{player2.fio or player2.player}/{player2.city or ''}" if player2.city else (player2.fio or player2.player)
-                first_round_pairs.append((pos1, pos2, player1_name, player2_name))
+            pos1, pos2 = i * 2 - 1, i * 2
+            p1 = player_by_pos.get(pos1)
+            p2 = player_by_pos.get(pos2)
+            if p1 and p2:
+                first_round_pairs.append((pos1, pos2, p1, p2))
 
-        for pair_idx, (pos1, pos2, p1_name, p2_name) in enumerate(first_round_pairs, 1):
+        for pair_idx, (_, _, p1, p2) in enumerate(first_round_pairs, 1):
             existing = Result.get_or_none(
                 (Result.title_id == self.title_id) &
-                (Result.system_stage == system.stage if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else None) &
-                (Result.number_group == system.stage if system.stage not in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else None) &
+                (Result.system_id == system.id) &
                 (Result.tours == str(pair_idx))
             )
-            if existing:
-                Result.create(
-                    system_stage=system.stage if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    number_group=system.stage if system.stage not in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    tours=str(pair_idx),
-                    player1=p1_name,
-                    player2=p2_name,
-                    winner=existing.winner,
-                    points_win=existing.points_win,
-                    score_in_game=existing.score_in_game,
-                    score_win=existing.score_win,
-                    loser=existing.loser,
-                    points_loser=existing.points_loser,
-                    score_loser=existing.score_loser,
-                    title_id=self.title_id,
-                    round=1,
-                    system_id=system.id,
-                    sex=system.sex
-                )
-            else:
-                Result.create(
-                    system_stage=system.stage if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    number_group=system.stage if system.stage not in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    tours=str(pair_idx),
-                    player1=p1_name,
-                    player2=p2_name,
-                    title_id=self.title_id,
-                    round=1,
-                    system_id=system.id,
-                    sex=system.sex
-                )
+            Result.create(
+                system_stage=system.stage if system.stage in (
+                    "Квалификация", "Квалификация. 1-й полуфинал",
+                    "Квалификация. 2-й полуфинал") else "",
+                number_group=system.stage if system.stage not in (
+                    "Квалификация", "Квалификация. 1-й полуфинал",
+                    "Квалификация. 2-й полуфинал") else "",
+                tours=str(pair_idx),
+                player1=self._participant_name(p1),
+                player2=self._participant_name(p2),
+                winner=existing.winner if existing else None,
+                points_win=existing.points_win if existing else None,
+                score_in_game=existing.score_in_game if existing else None,
+                score_win=existing.score_win if existing else None,
+                loser=existing.loser if existing else None,
+                points_loser=existing.points_loser if existing else None,
+                score_loser=existing.score_loser if existing else None,
+                title_id=self.title_id,
+                round=1,
+                system_id=system.id,
+                sex=system.sex,          # man / woman / mix
+            )
 
-        # --- ПОСЛЕДУЮЩИЕ РАУНДЫ (ПУСТЫЕ ЗАПИСИ) ---
-        # Используем корректное количество игр из number_game_of_net
-        total_games = self.number_game_of_net(system.stage)
+        # ─── последующие раунды (пустые записи) ───
+        total_games = self.number_game_of_net(system.stage, system_id=system.id)
         for game_num in range(max_player // 2 + 1, total_games + 1):
-            existing = Result.get_or_none(
+            exists = Result.get_or_none(
                 (Result.title_id == self.title_id) &
-                (Result.system_stage == system.stage if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else None) &
-                (Result.number_group == system.stage if system.stage not in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else None) &
+                (Result.system_id == system.id) &
                 (Result.tours == str(game_num))
             )
-            if not existing:
-                Result.create(
-                    system_stage=system.stage if system.stage in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    number_group=system.stage if system.stage not in ["Квалификация", "Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"] else "",
-                    tours=str(game_num),
-                    player1="",
-                    player2="",
-                    title_id=self.title_id,
-                    round=1,
-                    system_id=system.id,
-                    sex=system.sex
-                )
+            if exists:
+                continue
+            Result.create(
+                system_stage=system.stage if system.stage in (
+                    "Квалификация", "Квалификация. 1-й полуфинал",
+                    "Квалификация. 2-й полуфинал") else "",
+                number_group=system.stage if system.stage not in (
+                    "Квалификация", "Квалификация. 1-й полуфинал",
+                    "Квалификация. 2-й полуфинал") else "",
+                tours=str(game_num),
+                player1="", player2="",
+                title_id=self.title_id,
+                round=1,
+                system_id=system.id,
+                sex=system.sex,
+            )
 
-        # записывает стадии сетки в Result
-        highest_place = self.parent.get_final_start_place(system.stage)
+        # ─── записываем стадии сетки ───
+        try:
+            PAIRS_STAGES = ("Мужские пары", "Женские пары", "Смешанные пары")
+            is_pairs = (system.sex == "mix") or (system.stage in PAIRS_STAGES)
 
-        stadia = self.parent.whrite_stadia_on_net(total_games, highest_place, max_player)
+            highest_place = self.parent.get_final_start_place(system.stage)
+            stadia = self.parent.whrite_stadia_on_net(
+                total_games, highest_place, max_player, is_pairs=is_pairs
+            )
+            for r in Result.select().where(
+                (Result.title_id == self.title_id) &
+                (Result.system_id == system.id)
+            ):
+                n = int(r.tours)
+                if 0 <= n < len(stadia):
+                    Result.update(stage_net=stadia[n]).where(Result.id == r.id).execute()
+        except Exception as e:
+            print(f"recreate_olympic_matches: stadia: {e}")
 
-        results_stadia = Result.select().where(
-            (Result.title_id == self.title_id) &
-            (Result.system_id == system.id))
-
-        for k in results_stadia:
-            num_game = int(k.tours)
-            stadia_str = stadia[num_game]
-            Result.update(stage_net=stadia_str).where(Result.id == k).execute()
-
-    def number_game_of_net(self, stage):
-        """Возвращает общее количество игр в олимпийской сетке для данного этапа.
-        Использует родительский метод, если он доступен, иначе рассчитывает самостоятельно.
-        """
-        # Пытаемся вызвать родительский метод
-        if hasattr(self.parent, 'number_game_of_net'):
+    def number_game_of_net(self, stage, system_id=None):
+        if hasattr(self.parent, 'number_game_of_net') and system_id is None:
             return self.parent.number_game_of_net(stage)
-        
-        # Fallback: рассчитываем вручную
-        system = System.get_or_none(
-            (System.title_id == self.title_id) &
-            (System.stage == stage)
-        )
+
+        if system_id:
+            system = System.get_or_none(System.id == system_id)
+        else:
+            system = System.get_or_none(
+                (System.title_id == self.title_id) &
+                (System.stage == stage)
+            )
         if not system:
             return 0
-        
-        max_player = system.max_player
-        # Определяем степень двойки для сетки
+
+        max_player = system.max_player or 0
+        if max_player <= 1:
+            return 0
+
         m = 0
         temp = max_player
         while temp > 1:
             temp //= 2
             m += 1
-        # Минимальное количество игр в олимпийской системе
+
         total_games = m * (max_player // 2)
-        
-        # Если тип "Олимпийская (минус 2)", добавляем дополнительные игры
         if system.type_table == "Олимпийская (минус 2)":
             additional = 0
             for l in range(2, 17, 2):
@@ -2068,7 +2106,21 @@ class EditStagesDialog(QDialog):
         """Обновление Choice после изменений"""
         if not self.current_system:
             return
-        
+        # ─── пары: посев хранится в Players_double.posev, Choice не используется ───
+        if self._is_pairs_system(self.current_system):
+            try:
+                game_players = Game_list.select().where(
+                    (Game_list.title_id == self.title_id) &
+                    (Game_list.system_id == self.current_system.id)
+                )
+                for gp in game_players:
+                    if gp.player_double_id:
+                        Players_double.update(
+                            posev=gp.rank_num_player
+                        ).where(Players_double.id == gp.player_double_id).execute()
+            except Exception as e:
+                print(f"update_choice_after_changes (pairs): {e}")
+            return
         try:
             # Получаем всех игроков из Game_list
             game_players = Game_list.select().where(
@@ -2160,14 +2212,40 @@ class EditStagesDialog(QDialog):
         # Обновляем Choice после изменений
         self.update_choice_after_changes()
 
-    def recreate_matches_for_stage(self, stage_name):
-        """Пересоздание матчей для этапа после изменений"""
+    # def recreate_matches_for_stage(self, stage_name):
+    #     """Пересоздание матчей для этапа после изменений"""
 
-        system = System.get_or_none(
-            (System.title_id == self.title_id) &
-            (System.sex == self.current_sex) &
-            (System.stage == stage_name)
-        )
+    #     system = System.get_or_none(
+    #         (System.title_id == self.title_id) &
+    #         (System.sex == self.current_sex) &
+    #         (System.stage == stage_name)
+    #     )
+    #     if not system:
+    #         return
+
+    #     game_players = Game_list.select().where(
+    #         (Game_list.title_id == self.title_id) &
+    #         (Game_list.system_id == system.id)
+    #     ).order_by(Game_list.number_group, Game_list.rank_num_player)
+
+    #     if game_players.count() == 0:
+    #         return
+
+    #     # === НОВАЯ ПРОВЕРКА ДЛЯ ПОЛУФИНАЛОВ ===
+    #     if "полуфинал" in stage_name.lower():
+    #         self.recreate_semifinal_matches(system, game_players, stage_name)
+    #         return
+
+    #     # Остальной код для круговой/олимпийской системы
+    #     type_table = system.type_table
+    #     if "Круговая" in type_table or system.type_table == "Круговая":
+    #         self.recreate_round_robin_matches(system, game_players)
+    #     else:
+    #         self.recreate_olympic_matches(system, game_players)
+    def recreate_matches_for_stage(self, stage_name):
+        """Пересоздание матчей для этапа после изменений."""
+        # используем уже выбранный System — не переискиваем по sex
+        system = self.current_system
         if not system:
             return
 
@@ -2179,14 +2257,18 @@ class EditStagesDialog(QDialog):
         if game_players.count() == 0:
             return
 
-        # === НОВАЯ ПРОВЕРКА ДЛЯ ПОЛУФИНАЛОВ ===
-        if "полуфинал" in stage_name.lower():
+        # полуфинал — отдельная логика (только для одиночных)
+        if "полуфинал" in (stage_name or "").lower():
             self.recreate_semifinal_matches(system, game_players, stage_name)
             return
 
-        # Остальной код для круговой/олимпийской системы
+        # ─── пары всегда играют по олимпийской системе ───
+        if self._is_pairs_system(system):
+            self.recreate_olympic_matches(system, game_players)
+            return
+
         type_table = system.type_table
-        if "Круговая" in type_table or system.type_table == "Круговая":
+        if "Круговая" in type_table or type_table == "Круговая":
             self.recreate_round_robin_matches(system, game_players)
         else:
             self.recreate_olympic_matches(system, game_players)

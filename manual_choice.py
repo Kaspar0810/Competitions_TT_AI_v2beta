@@ -3760,8 +3760,6 @@ class ManualNetDrawDialog(QDialog):
             highest_place = self.parent.get_final_start_place(self.stage_name)
             # # определяет количество игр в сетке
             game = self.parent.number_game_of_net(self.stage_name)
-
-            self.parent.get_match_title(i, game, highest_place, max_pl)
             # =======================
             # присваивает встречи 1-ого тура и записывает в тбл Results
             for i in range(1, max_pl // 2 + 1):   
@@ -3780,7 +3778,10 @@ class ManualNetDrawDialog(QDialog):
                                     system_id=self.current_system.id, sex=self.sex).save()
 
             # записывает стадии сетки в Result
-            stadia = self.parent.whrite_stadia_on_net(game, highest_place, max_pl)
+            is_pairs = self.stage_name in (
+                        "Мужские пары", "Женские пары", "Смешанные пары"
+                    )
+            stadia = self.parent.whrite_stadia_on_net(game, highest_place, max_pl, is_pairs)
 
             results_stadia = Result.select().where(
                 (Result.title_id == self.title_id) &
