@@ -112,7 +112,7 @@ class ReferenceDataImportDialog(QDialog):
         def _pick(checked=False, k=key, t=title, l=lbl):
             path, _ = QFileDialog.getOpenFileName(
                 self, f"Excel для «{t}»", "",
-                "Excel (*.xlsx *.xls)")
+                "Excel (*.xlsx *.xls *.csv)")
             if not path:
                 return
             self.selected_files[k] = path
@@ -186,6 +186,10 @@ class ReferenceDataImportDialog(QDialog):
                         f"Импорт: {key} ({i}/{len(tasks)})...")
                     QApplication.processEvents()
 
+                    for i, (key, path) in enumerate(tasks, 1):
+                        self.status_label.setText(f"Импорт: {key} ({i}/{len(tasks)})...")
+                        QApplication.processEvents()
+
                     n = self._import_one(key, path)
                     summary.append(f"{key}: +{n}")
                     self.progress.setValue(i)
@@ -205,6 +209,68 @@ class ReferenceDataImportDialog(QDialog):
             QMessageBox.critical(
                 self, "Ошибка",
                 f"Импорт не выполнен (транзакция откатана).\n\n{e}")
+
+    @staticmethod
+    def _read_table(path):
+        """Читает Excel (.xlsx/.xls) или CSV (в т.ч. созданный в MySQL).
+
+        Формат определяется по magic bytes, а не по расширению —
+        это позволяет читать CSV-файлы с расширением .xls/.xlsx и наоборот.
+        """
+        if not path or not os.path.isfile(path):
+            raise FileNotFoundError(f"Файл не найден: {path}")
+
+        with open(path, 'rb') as f:
+            head = f.read(8)
+
+        # ─── Excel: OLE2 (xls) или ZIP (xlsx/xlsm) ───
+        is_xls  = head.startswith(b'\xd0\xcf\x11\xe0')   # OLE2
+        is_xlsx = head.startswith(b'PK\x03\x04')          # ZIP
+        if is_xls or is_xlsx:
+            try:
+                return pd.read_excel(path)
+            except Exception as e:
+                # файл «похож» на Excel, но реально это CSV (редко, но бывает)
+                print(f"[_read_table] read_excel failed for {path}: {e}; fallback to CSV")
+
+        # ─── CSV (или файл, который не является настоящим Excel) ───
+        mysql_nulls = ['\\N', 'NULL', 'null', 'None']
+        encodings  = ('utf-8-sig', 'utf-8', 'cp1251', 'latin1')
+        separators = (',', ';', '\t', '|')
+
+        last_error = None
+        best_df = None
+        best_cols = 0
+
+        for enc in encodings:
+            for sep in separators:
+                try:
+                    df = pd.read_csv(
+                        path,
+                        sep=sep,
+                        encoding=enc,
+                        dtype=str,
+                        quotechar='"',
+                        skipinitialspace=True,
+                        keep_default_na=True,
+                        na_values=mysql_nulls,
+                        engine='python',
+                    )
+                except Exception as e:
+                    last_error = e
+                    continue
+                if df.shape[1] > 1:
+                    return df
+                if df.shape[1] > best_cols:
+                    best_cols = df.shape[1]
+                    best_df = df
+
+        if best_df is not None:
+            return best_df
+        raise RuntimeError(
+            f"Не удалось прочитать файл {os.path.basename(path)} ни как Excel, ни как CSV. "
+            f"Последняя ошибка: {last_error}"
+        )
 
     def _count_for(self, key):
         return {
@@ -228,7 +294,7 @@ class ReferenceDataImportDialog(QDialog):
     # Импортёры
     # --------------------------------------------------------------
     def _import_regions(self, path):
-        df = pd.read_excel(path)
+        df = self._read_table(path)
         col = None
         for c in df.columns:
             cl = str(c).lower()
@@ -250,7 +316,7 @@ class ReferenceDataImportDialog(QDialog):
         return n
 
     def _import_cities(self, path):
-        df = pd.read_excel(path)
+        df = self._read_table(path)
         city_col, region_col = None, None
         for c in df.columns:
             cl = str(c).lower()
@@ -280,7 +346,7 @@ class ReferenceDataImportDialog(QDialog):
         return n
 
     def _import_coaches(self, path):
-        df = pd.read_excel(path)
+        df = self._read_table(path)
         col = None
         for c in df.columns:
             cl = str(c).lower()
@@ -302,7 +368,7 @@ class ReferenceDataImportDialog(QDialog):
         return n
 
     def _import_patronymics(self, path):
-        df = pd.read_excel(path)
+        df = self._read_table(path)
         pat_col, sex_col = None, None
         for c in df.columns:
             cl = str(c).lower()
@@ -335,7 +401,7 @@ class ReferenceDataImportDialog(QDialog):
         return n
 
     def _import_players_full(self, path):
-        df = pd.read_excel(path)
+        df = self._read_table(path)
         cmap = {}
         for c in df.columns:
             cl = str(c).lower()
