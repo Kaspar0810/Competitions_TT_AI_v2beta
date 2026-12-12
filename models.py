@@ -1,15 +1,9 @@
 from peewee import *
-
-
-# db = MySQLDatabase("mysql_db", user="root", password="db_pass", host="localhost", port=3306)
-
-
 from peewee import MySQLDatabase
 
 # Создаём db с дефолтными параметрами — дальше init_from_config() переопределит
 db = MySQLDatabase("mysql_db", user="root", password="db_pass",
                     host="localhost", port=3306)
-
 
 def init_from_config():
     """Пересоздаёт параметры db из db_config.json (без пересоздания объекта)."""
