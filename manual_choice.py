@@ -3665,10 +3665,25 @@ class ManualNetDrawDialog(QDialog):
                 (Game_list.system_id == self.current_system.id)
             ).execute()
             
-            Result.delete().where(
-                (Result.title_id == self.title_id) &
-                (Result.system_id == self.current_system.id)
-            ).execute()
+            if hasattr(self.parent, 'delete_results_with_plan'):
+                self.parent.delete_results_with_plan(
+                    title_id=self.title_id, system_id=self.current_system
+                )
+            else:
+                # fallback, если MainWindow старой версии
+                Plan.delete().where(
+                    (Plan.title_id == self.title_id) &
+                    (Plan.res_id.in_(
+                        Result.select(Result.id).where(
+                            (Result.title_id == self.title_id) &
+                            (Result.system_id == self.current_system)
+                        )
+                    ))
+                ).execute()
+                Result.delete().where(
+                    (Result.title_id == self.title_id) &
+                    (Result.system_id == self.current_system)
+                ).execute()
 
             if self.stage_name in paries_list:
                 for pos, data in self.net_positions.items():
@@ -3703,7 +3718,6 @@ class ManualNetDrawDialog(QDialog):
                 name_x = self.net_positions[i]['name']
                 if name_x == "X":
                     # Получаем ID игрока X
-                    # x_player_id = self.get_x_player_id()
                     x_player_id = id
                     posev_data[i] = {
                     'player_id':x_player_id,

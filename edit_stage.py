@@ -1884,11 +1884,29 @@ class EditStagesDialog(QDialog):
                 groups[group] = []
             groups[group].append(gp)
         
-        Result.delete().where(
-            (Result.title_id == self.title_id) &
-            (Result.system_id == system.id)
-        ).execute()
-
+        # Result.delete().where(
+        #     (Result.title_id == self.title_id) &
+        #     (Result.system_id == system.id)
+        # ).execute()
+        if hasattr(self.parent, 'delete_results_with_plan'):
+            self.parent.delete_results_with_plan(
+                title_id=self.title_id, system_id=system.id
+            )
+        else:
+            # fallback, если MainWindow старой версии
+            Plan.delete().where(
+                (Plan.title_id == self.title_id) &
+                (Plan.res_id.in_(
+                    Result.select(Result.id).where(
+                        (Result.title_id == self.title_id) &
+                        (Result.system_id == system.id)
+                    )
+                ))
+            ).execute()
+            Result.delete().where(
+                (Result.title_id == self.title_id) &
+                (Result.system_id == system.id)
+            ).execute()
         # Создаем новые матчи для каждой группы
         for group_name, players in groups.items():
             # Сортируем по позиции
@@ -1968,10 +1986,29 @@ class EditStagesDialog(QDialog):
 
     def recreate_olympic_matches(self, system, game_players):
         """Пересоздание матчей для олимпийской системы (одиночки и пары)."""
-        Result.delete().where(
-            (Result.title_id == self.title_id) &
-            (Result.system_id == system.id)
-        ).execute()
+        # Result.delete().where(
+        #     (Result.title_id == self.title_id) &
+        #     (Result.system_id == system.id)
+        # ).execute()
+        if hasattr(self.parent, 'delete_results_with_plan'):
+            self.parent.delete_results_with_plan(
+                title_id=self.title_id, system_id=system.id
+            )
+        else:
+            # fallback, если MainWindow старой версии
+            Plan.delete().where(
+                (Plan.title_id == self.title_id) &
+                (Plan.res_id.in_(
+                    Result.select(Result.id).where(
+                        (Result.title_id == self.title_id) &
+                        (Result.system_id == system.id)
+                    )
+                ))
+            ).execute()
+            Result.delete().where(
+                (Result.title_id == self.title_id) &
+                (Result.system_id == system.id)
+            ).execute()
 
         is_pairs = self._is_pairs_system(system)
         max_player = system.max_player or 0

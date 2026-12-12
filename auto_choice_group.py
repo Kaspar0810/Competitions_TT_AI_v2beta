@@ -272,20 +272,44 @@ def clear_db_before_choice(title_id, sex):
         ).get()
         id_system = system.id
 
-        # Удаляем Game_list только этого System (это уже пол-специфично)
+        # # Удаляем Game_list только этого System (это уже пол-специфично)
+        # gamelist = Game_list.select().where(
+        #     (Game_list.title_id == title_id) &
+        #     (Game_list.system_id == id_system)
+        # )
+        # for i in gamelist:
+        #     i.delete_instance()
+
+        # # Удаляем Result только этого System
+        # results = Result.select().where(
+        #     (Result.title_id == title_id) &
+        #     (Result.system_id == id_system)
+        # )
+        # for i in results:
+        #     i.delete_instance()
+
+        # 1) Собираем res_id ДО удаления
+        result_ids = [r.id for r in Result.select(Result.id).where(
+            (Result.title_id == title_id) & (Result.system_id == id_system)
+        )]
+
+        # 2) Удаляем Plan-записи, привязанные к этим Result
+        if result_ids:
+            Plan.delete().where(
+                (Plan.title_id == title_id) & (Plan.res_id.in_(result_ids))
+            ).execute()
+
+        # 3) Удаляем Game_list
         gamelist = Game_list.select().where(
-            (Game_list.title_id == title_id) &
-            (Game_list.system_id == id_system)
+            (Game_list.title_id == title_id) & (Game_list.system_id == id_system)
         )
         for i in gamelist:
             i.delete_instance()
 
-        # Удаляем Result только этого System
-        results = Result.select().where(
-            (Result.title_id == title_id) &
-            (Result.system_id == id_system)
-        )
-        for i in results:
+        # 4) Удаляем Result
+        for i in Result.select().where(
+            (Result.title_id == title_id) & (Result.system_id == id_system)
+        ):
             i.delete_instance()
 
         # Обновляем Choice ТОЛЬКО этого пола

@@ -2412,205 +2412,16 @@ class MainWindow(QMainWindow):
 
         self._double_focus_chain_set = True
 
-
     def _focus_double_player2(self, *_):
         """Фокус на поле «Игрок 2» + выделение содержимого."""
         if hasattr(self, 'player2_edit'):
             self.player2_edit.setFocus()
             self.player2_edit.selectAll()
 
-
     def _focus_double_generate_btn(self, *_):
         """Фокус на кнопке «Сформировать пару»."""
         if hasattr(self, 'generate_pairs_btn'):
             self.generate_pairs_btn.setFocus()
-
-    # def generate_pairs(self):
-    #     """Формирование пар из введённых игроков"""
-    #     player1_text = self.player1_edit.text().strip()
-    #     player2_text = self.player2_edit.text().strip()
-        
-    #     if not player1_text or not player2_text:
-    #         QMessageBox.warning(self, "Ошибка", "Введите обоих игроков")
-    #         return
-        
-    #     if player1_text == player2_text:
-    #         QMessageBox.warning(self, "Ошибка", "Игроки должны быть разными")
-    #         return
-        
-    #     # Получаем игроков из базы
-    #     player1 = self._find_player_by_name(player1_text)
-    #     player2 = self._find_player_by_name(player2_text)
- 
-    #     if not player1:
-    #         QMessageBox.warning(self, "Ошибка", f"Игрок '{player1_text}' не найден")
-    #         return
-        
-    #     if not player2:
-    #         QMessageBox.warning(self, "Ошибка", f"Игрок '{player2_text}' не найден")
-    #         return
-
-    #     # Получаем выбранный вид пары
-    #     vid = self.get_current_double_vid()
-
-    #     sex1 = player1.sex if player1.sex else "man"
-    #     sex2 = player2.sex if player2.sex else "man"
-
-    #     # Проверка соответствия виду пары
-    #     if vid == "man" and (sex1 != "man" or sex2 != "man"):
-    #         QMessageBox.warning(self, "Ошибка", "Для мужской пары оба игрока должны быть мужчинами")
-    #         return
-    #     if vid == "woman" and (sex1 != "woman" or sex2 != "woman"):
-    #         QMessageBox.warning(self, "Ошибка", "Для женской пары оба игрока должны быть женщинами")
-    #         return
-    #     if vid == "mix" and sex1 == sex2:
-    #         QMessageBox.warning(self, "Ошибка", "Для смешанной пары игроки должны быть разных полов")
-    #         return
-
-    #     double_vid = vid
-    # # ... создание пары (double_vid = vid_filter)
-    #     # Проверяем, не существует ли уже такая пара
-    #     players_double = Players_double.get_or_none(
-    #         (Players_double.title_id == self.current_title_id) &
-    #         (Players_double.double_vid == double_vid)
-    #         )
-        
-    #     existing = players_double.get_or_none(
-    #         (Players_double.title_id == self.current_title_id) &
-    #         (Players_double.player_1 == player1.fio) &
-    #         (Players_double.player_2 == player2.fio)
-    #     )
-    #     if existing:
-    #         QMessageBox.warning(self, "Ошибка", f"Пара {player1.fio} - {player2.fio} уже существует")
-    #         return
-
-    #      # Проверяем, не состоит ли игрок 1 уже в какой-либо паре
-    #     existing1 = players_double.get_or_none(
-    #         (Players_double.title_id == self.current_title_id) &
-    #         ((Players_double.player_1 == player1.fio) | (Players_double.player_2 == player1.fio))
-    #     )
-    #     if existing1:
-    #         QMessageBox.warning(self, "Ошибка", f"Игрок {player1.fio} уже состоит в паре")
-    #         return
-    
-    #     existing2 = players_double.get_or_none(
-    #         (Players_double.title_id == self.current_title_id) &
-    #         ((Players_double.player_1 == player2.fio) | (Players_double.player_2 == player2.fio))
-    #     )
-    #     if existing2:
-    #         QMessageBox.warning(self, "Ошибка", f"Игрок {player2.fio} уже состоит в паре")
-    #         return
-        
-    #     # Получаем регионы и рейтинги
-    #     region1 = player1.region or ""
-    #     region2 = player2.region or ""
-    #     r1 = player1.rank or 0
-    #     r2 = player2.rank or 0
-
-    #     if vid == "смешанные":
-    #         # Для смешанных пар регион определяется по региону мужчины (игрок 1)
-    #         sex1 = player1.sex if player1.sex else "man"
-    #         if sex1 == "man":
-    #             first_region = region1
-    #             second_region = region2
-    #         else:
-    #             first_region = region2
-    #             second_region = region1
-    #     else:
-    #         # Для остальных видов: сначала город игрока с более высоким рейтингом
-    #         if r1 >= r2:
-    #             first_region = region1
-    #             second_region = region2
-    #         else:
-    #             first_region = region2
-    #             second_region = region1
-
-    #     if region1 and region2 and region1 != region2:
-    #         region_main = f"{first_region}-{second_region}"
-    #     elif region1:
-    #         region_main = region1
-    #     elif region2:
-    #         region_main = region2
-    #     else:
-    #         region_main = ""
-       
-    #     # Сумма рейтингов
-    #     r_sum = r1 + r2
-        
-    #     # Формируем para_shot и para_full
-    #     def get_short_name(fio):
-    #         """Формирует Фамилия И.О. из ФИО"""
-    #         parts = fio.strip().split()
-    #         if len(parts) >= 3:
-    #             return f"{parts[0]} {parts[1][0]}.{parts[2][0]}."
-    #         elif len(parts) == 2:
-    #             return f"{parts[0]} {parts[1][0]}."
-    #         elif len(parts) == 1:
-    #             return parts[0]
-    #         return fio
-
-    #     shot1 = get_short_name(player1.fio)
-    #     shot2 = get_short_name(player2.fio)
-
-    #     # para_shot: Фамилия И.О.-Фамилия И.О.
-    #     para_shot = f"{shot1}-{shot2}"
-
-    #     # Формируем регионы
-    #     region_part1 = region1 if region1 else ""
-    #     region_part2 = region2 if region2 else ""
-
-    #     if region_part1 and region_part2:
-    #         region_str = f"{region_part1}-{region_part2}"
-    #     elif region_part1:
-    #         region_str = region_part1
-    #     elif region_part2:
-    #         region_str = region_part2
-    #     else:
-    #         region_str = ""
-
-    #     # para_full: Фамилия И.О.-Фамилия И.О./Область-Область
-    #     if region_str:
-    #         para_full = f"{para_shot}/{region_str}"
-    #     else:
-    #         para_full = para_shot
-
-    #     try:
-    #         # Создаём пару в БД
-    #         double = Players_double.create(
-    #             title_id=self.current_title_id,
-    #             player_1=player1.fio,
-    #             region_1=region1,
-    #             r_1=r1,
-    #             player_2=player2.fio,
-    #             region_2=region2,
-    #             r_2=r2,
-    #             region_main=region_main,
-    #             r_sum=r_sum,
-    #             double_vid=double_vid,
-    #             para_full=para_full,
-    #             para_shot=para_shot,
-    #             posev=0,
-    #             mesto=0
-    #         )
-            
-    #         # Обновляем таблицу
-    #         self.load_doubles_for_title()
-            
-    #         # Очищаем форму
-    #         self.player1_edit.clear()
-    #         self.player2_edit.clear()
-    #         self.double_region_edit.clear()
-            
-    #         QMessageBox.information(self, "Успех", 
-    #             f"Пара успешно создана:\n"
-    #             f"{player1.fio} / {player2.fio}\n"
-    #             f"Вид: {double_vid}\n"
-    #             f"Рейтинг: {r_sum}")
-            
-    #     except Exception as e:
-    #         QMessageBox.critical(self, "Ошибка", f"Не удалось создать пару: {str(e)}")
-    #         import traceback
-    #         traceback.print_exc()
 
     def clear_doubles_form(self):
         """очистка полей формы ввода пар"""
@@ -26639,13 +26450,13 @@ class MainWindow(QMainWindow):
                 False → оставить как передано.
                 None  → автоопределение по self.current_stage.
         """
-        # ─── ПАРНЫЙ РАЗРЯД: наивысшее место всегда 1 ───
-        if is_pairs is None:
-            try:
-                _st = (getattr(self, 'current_stage', '') or '').strip()
-                is_pairs = _st in ("Мужские пары", "Женские пары", "Смешанные пары")
-            except Exception:
-                is_pairs = False
+        # # ─── ПАРНЫЙ РАЗРЯД: наивысшее место всегда 1 ───
+        # if is_pairs is None:
+        #     try:
+        #         _st = (getattr(self, 'current_stage', '') or '').strip()
+        #         is_pairs = _st in ("Мужские пары", "Женские пары", "Смешанные пары")
+        #     except Exception:
+        #         is_pairs = False
         if is_pairs:
             highest_place = 1
         # ────────────────────────────────────────────────
@@ -27899,7 +27710,50 @@ class MainWindow(QMainWindow):
         )
         dlg.exec_()
 
-# ==================== ПЛАН (редактор) ====================
+    def delete_results_with_plan(self, title_id, system_id=None, sex=None, stage_name=None):
+        """Удаляет Result-встречи этапа вместе со связанными Plan-записями.
+
+        Параметры:
+            title_id   : обязательно
+            system_id  : если задан — фильтр по Result.system_id (надёжнее всего)
+            sex        : man / woman / mix (опционально)
+            stage_name : system_stage или number_group (опционально)
+
+        Возвращает: (n_plan_deleted, n_results_deleted)
+        """
+        try:
+            # 1) собираем res_id, которые собираемся удалять
+            q = Result.select(Result.id).where(Result.title_id == title_id)
+            if system_id:
+                q = q.where(Result.system_id == system_id)
+            if sex:
+                q = q.where(Result.sex == sex)
+            if stage_name:
+                q = q.where(
+                    (Result.system_stage == stage_name) |
+                    (Result.number_group == stage_name)
+                )
+            res_ids = [r.id for r in q]
+
+            if not res_ids:
+                return 0, 0
+
+            with db.atomic():
+                # 2) СНАЧАЛА — Plan (пока res_id ещё валидны)
+                n_plan = (Plan
+                        .delete()
+                        .where(
+                            (Plan.title_id == title_id) &
+                            (Plan.res_id.in_(res_ids))
+                        )
+                        .execute())
+                # 3) ПОТОМ — Result
+                Result.delete().where(Result.id.in_(res_ids)).execute()
+
+            return n_plan, len(res_ids)
+        except Exception as e:
+            print(f"delete_results_with_plan: {e}")
+            return 0, 0
                 
 # ========== проба поиска ячеек для результатов ====
     def find_match_numbers_and_cells_in_results_db(self, match_num, fin):

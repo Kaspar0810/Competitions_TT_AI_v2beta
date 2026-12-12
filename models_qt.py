@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import QMessageBox
 from models import *
 from datetime import datetime, date
 from PyQt5.QtGui import QFont, QColor
-from models import R_list_m, R_list_d, R1_list_m, R1_list_d, Player, Title
+from models import R_list_m, R_list_d, R1_list_m, R1_list_d, Player, Title, Plan
 import datetime
 
 

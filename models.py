@@ -420,6 +420,20 @@ class Plan(BaseModel):
 #     except Exception as e:
 #         print(f"migrate_create_plans_table: {e}")
 # Функция для подключения к БД
+
+def cleanup_orphan_plans():
+    """Удаляет Plan-записи, чей Result уже не существует."""
+    from models import db, Plan
+    try:
+        db.execute_sql("""
+            DELETE p FROM plans p
+            LEFT JOIN results r ON r.id = p.res_id
+            WHERE r.id IS NULL
+        """)
+        print("cleanup_orphan_plans: ok")
+    except Exception as e:
+        print(f"cleanup_orphan_plans: {e}")
+
 def connect_db():
     """
     Подключение к БД.
