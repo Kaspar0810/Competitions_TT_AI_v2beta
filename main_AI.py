@@ -32645,7 +32645,10 @@ class MainWindow(QMainWindow):
             return
         
         # Проверяем, что этап соответствует текущему полу
-        sex = self.current_sex if self.current_sex else "man"
+        # sex = self.current_sex if self.current_sex else "man"
+
+        sex = self.get_active_sex()
+
         stage_exists = System.get_or_none(
             (System.title_id == self.current_title_id) &
             (System.stage == stage_name) &
@@ -32749,7 +32752,11 @@ class MainWindow(QMainWindow):
             sredi_str = f"среди {title.sredi} {title.vozrast}"
             sredi = title.sredi
             text_combo = self.stage_for_runner_combo.currentText()
-                       
+
+            system = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                 (System.stage == text_combo)
+                 )          
             # Вспомогательная функция для безопасного получения текста ячейки
             def get_item_text(row, col):
                 item = self.schedule_table.item(row, col)
@@ -32788,6 +32795,10 @@ class MainWindow(QMainWindow):
                     else:
                         runners_string = f"Парный разряд. {sex_label[0]}. Финальные соревнования."
                 # =============
+                try:
+                    games_count = int(system.score_flag) if system and system.score_flag in (3, 5, 7) else 5
+                except (TypeError, ValueError):
+                    games_count = 5
 
                 if not player1 and not player2:
                     if not include_assumed:
@@ -32808,7 +32819,8 @@ class MainWindow(QMainWindow):
                     'player1': player1,
                     'player2': player2,
                     'stage': stage,
-                    'runners_string': runners_string
+                    'runners_string': runners_string,
+                    'games_count': games_count          # ← NEW
                 })
 
             if not matches_data:
@@ -32840,24 +32852,58 @@ class MainWindow(QMainWindow):
 
             filename = os.path.join(pdf_dir, f"{clean_name}_full_runners.pdf")
 
+            # ─── сколько партий играют в этом этапе (3 / 5 / 7) ───
+            system_sex = self.current_sex or "man"
+            if text_combo in doubles_list:
+                system_sex = {
+                    "Мужские пары":    "man",
+                    "Женские пары":    "woman",
+                    "Смешанные пары":  "mix",
+                }.get(text_combo, "man")
+
+            system = System.get_or_none(
+                (System.title_id == self.current_title_id) &
+                (System.stage == text_combo) &
+                (System.sex == system_sex)
+            )
+            
+
             begunki_data = []
             for m in matches_data:
                 begunki_data.append({
-                    'comp_name':comp_name,
-                    'sredi_str':sredi_str,
-                    'date': m['date'],
-                    'time': m['time'],
-                    'table': m['table'],
-                    'match_num': m['tour'],
-                    'stage': m['stage'],
-                    'runners_string': m['runners_string'],
-                    'player1': self._parse_player_for_runner_full(m['player1'])['name'],
-                    'city1': self._parse_player_for_runner_full(m['player1'])['city'],
-                    'rank1': self._parse_player_for_runner_full(m['player1'])['rank'],
-                    'player2': self._parse_player_for_runner_full(m['player2'])['name'],
-                    'city2': self._parse_player_for_runner_full(m['player2'])['city'],
-                    'rank2': self._parse_player_for_runner_full(m['player2'])['rank'],
-                })
+                'comp_name':comp_name,
+                'sredi_str':sredi_str,
+                'date': m['date'],
+                'time': m['time'],
+                'table': m['table'],
+                'match_num': m['tour'],
+                'stage': m['stage'],
+                'runners_string': m['runners_string'],
+                'player1': self._parse_player_for_runner_full(m['player1'])['name'],
+                'city1':   self._parse_player_for_runner_full(m['player1'])['city'],
+                'rank1':   self._parse_player_for_runner_full(m['player1'])['rank'],
+                'player2': self._parse_player_for_runner_full(m['player2'])['name'],
+                'city2':   self._parse_player_for_runner_full(m['player2'])['city'],
+                'rank2':   self._parse_player_for_runner_full(m['player2'])['rank'],
+                'games_count': games_count,          # ← NEW
+             })
+            # for m in matches_data:
+            #     begunki_data.append({
+            #         'comp_name':comp_name,
+            #         'sredi_str':sredi_str,
+            #         'date': m['date'],
+            #         'time': m['time'],
+            #         'table': m['table'],
+            #         'match_num': m['tour'],
+            #         'stage': m['stage'],
+            #         'runners_string': m['runners_string'],
+            #         'player1': self._parse_player_for_runner_full(m['player1'])['name'],
+            #         'city1': self._parse_player_for_runner_full(m['player1'])['city'],
+            #         'rank1': self._parse_player_for_runner_full(m['player1'])['rank'],
+            #         'player2': self._parse_player_for_runner_full(m['player2'])['name'],
+            #         'city2': self._parse_player_for_runner_full(m['player2'])['city'],
+            #         'rank2': self._parse_player_for_runner_full(m['player2'])['rank'],
+            #     })
 
             # Создаём PDF
             pdf = BegunokPDF(filename)

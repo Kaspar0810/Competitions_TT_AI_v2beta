@@ -78,6 +78,14 @@ class BegunokPDF:
             - stage: стадия
             - match_num: номер матча
         """
+        # ─── сколько партий в матче (3 / 5 / 7) ───
+        try:
+            games_count = int(data.get('games_count', 5))
+        except (TypeError, ValueError):
+            games_count = 5
+        if games_count not in (3, 5, 7):
+            games_count = 5
+
         # ---- Стиль для ячейки «Субъект РФ» (с переносом на 2 строки) ----
         region_style = ParagraphStyle(
             'RegionStyle',
@@ -298,6 +306,17 @@ class BegunokPDF:
         row31 = [""] * cols
         table_data.append(row31)
 
+        # ─── «X» в ячейках счёта для партий, которых нет в этом матче ───
+        # позиции партий в table_data: 19, 21, 23, 25, 27, 29, 31
+        # (каждая — 2 объединённых столбца)
+        disabled_game_cols = []
+        for game_idx in range(games_count + 1, 8):          # 6, 7 для 5-партийного; 4,5,6,7 для 3-партийного
+            col = 19 + (game_idx - 1) * 2
+            disabled_game_cols.append(col)
+            for r in (11, 12):                              # строки счёта игроков
+                table_data[r][col] = "X"
+                table_data[r][col + 1] = ""                 # правая половина объединённой ячейки
+
     #   Создание таблицы - ИСПРАВЛЕНО: используем правильные имена параметров
         col_widths_list = [col_width] * cols
         row_heights_list = [row_height] * rows
@@ -490,7 +509,17 @@ class BegunokPDF:
                 style.append(fn)
                 fn = ('FONTSIZE', (k, 10 + i), (k + 1, 10 + i), 7)  # минспорта
                 style.append(fn)
-        
+
+        # ─── стиль «X» в ячейках отключённых партий ───
+        for col in disabled_game_cols:
+            for r in (11, 12):
+                style.append(('ALIGN',     (col, r), (col + 1, r), 'CENTER'))
+                style.append(('VALIGN',    (col, r), (col + 1, r), 'MIDDLE'))
+                style.append(('BACKGROUND',(col, r), (col + 1, r), colors.lightgrey))
+                style.append(('FONTNAME',  (col, r), (col + 1, r), 'DejaVuSerif-Bold'))
+                style.append(('FONTSIZE',  (col, r), (col + 1, r), 10))
+                style.append(('TEXTCOLOR', (col, r), (col + 1, r), colors.red))
+                
         # === блок предупреждений
         for k in range(0, 2):
             for i in range(0, 3):
