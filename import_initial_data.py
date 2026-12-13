@@ -36,6 +36,27 @@ class ReferenceDataImportDialog(QDialog):
         self._build_ui()
         self._refresh_counts()
 
+    @staticmethod
+    def _find_column(df, *keywords, exclude_keywords=(), exact=False):
+        """Ищет колонку по ключевым словам (регистронезависимо).
+
+        keywords        : подстроки для поиска (любое совпадение).
+        exclude_keywords: подстроки для исключения.
+        exact           : если True — имя колонки должно совпасть точно.
+        """
+        lower_excl = [e.lower() for e in exclude_keywords]
+        for c in df.columns:
+            cl = str(c).lower().strip().lstrip('\ufeff')
+            if any(ex in cl for ex in lower_excl):
+                continue
+            for kw in keywords:
+                kwl = kw.lower()
+                if exact and cl == kwl:
+                    return c
+                if not exact and kwl in cl:
+                    return c
+        return None
+
     # --------------------------------------------------------------
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -295,20 +316,24 @@ class ReferenceDataImportDialog(QDialog):
     # --------------------------------------------------------------
     def _import_regions(self, path):
         df = self._read_table(path)
-        col = None
-        for c in df.columns:
-            cl = str(c).lower()
-            if "субъект" in cl or "регион" in cl:
-                col = c
-                break
+        col = self._find_column(
+            df, "субъект", "регион", "region",
+            exclude_keywords=("_id",),
+        )
         if col is None:
-            col = df.columns[0]
+            for c in df.columns:
+                cl = str(c).lower().strip().lstrip('\ufeff')
+                if cl != "id" and not cl.endswith("_id"):
+                    col = c
+                    break
+        if col is None:
+            raise ValueError("В файле не найдена колонка с названием региона")
 
         existing = {r.region for r in Region.select(Region.region)}
         n = 0
         for v in df[col].dropna().astype(str):
             v = v.strip()
-            if not v or v in existing:
+            if not v or v.lower() == "nan" or v in existing:
                 continue
             Region.create(region=v)
             existing.add(v)
@@ -317,44 +342,90 @@ class ReferenceDataImportDialog(QDialog):
 
     def _import_cities(self, path):
         df = self._read_table(path)
-        city_col, region_col = None, None
-        for c in df.columns:
-            cl = str(c).lower()
-            if city_col is None and "город" in cl:
-                city_col = c
-            if region_col is None and ("регион" in cl or "субъект" in cl):
-                region_col = c
+
+        # ─── 1) Название города ───
+        city_col = self._find_column(
+            df, "город", "city", "city_name",
+            exclude_keywords=("_id", "id ", "region"),
+        )
         if city_col is None:
-            city_col = df.columns[0]
-        if region_col is None and len(df.columns) > 1:
-            region_col = df.columns[1]
+            # мягкий fallback: первая не-id колонка
+            for c in df.columns:
+                cl = str(c).lower().strip().lstrip('\ufeff')
+                if cl != "id" and not cl.endswith("_id"):
+                    city_col = c
+                    break
+        if city_col is None:
+            raise ValueError("В файле не найдена колонка с названием города")
+
+        # ─── 2) Название региона (приоритет) ───
+        region_name_col = self._find_column(
+            df, "регион", "субъект", "region",
+            exclude_keywords=("_id",),
+        )
+
+        # ─── 3) FK региона (fallback) ───
+        region_id_col = self._find_column(
+            df, "region_id", "region id",
+            exact=False,
+        )
+        # точное совпадение на всякий случай
+        if region_id_col is None:
+            region_id_col = self._find_column(
+                df, "region_id", "region id", exact=False,
+            )
+
+        if region_name_col is None and region_id_col is None:
+            raise ValueError("В файле не найдена ни колонка региона, ни region_id")
 
         n = 0
+        skipped_no_region = 0
+
         for _, row in df.iterrows():
             city_name = str(row.get(city_col, "")).strip()
-            if not city_name or city_name == "nan":
+            if not city_name or city_name.lower() == "nan":
                 continue
-            region_name = (str(row.get(region_col, "")).strip()
-                           if region_col else "")
-            if not region_name or region_name == "nan":
+
+            # ─── регион: сначала по имени, потом по id ───
+            region_obj = None
+            if region_name_col:
+                rn = str(row.get(region_name_col, "")).strip()
+                if rn and rn.lower() != "nan":
+                    region_obj, _ = Region.get_or_create(region=rn)
+
+            if region_obj is None and region_id_col:
+                raw = row.get(region_id_col)
+                try:
+                    rid = int(float(str(raw).strip()))
+                except (TypeError, ValueError):
+                    rid = None
+                if rid is not None:
+                    region_obj = Region.get_or_none(Region.id == rid)
+
+            if region_obj is None:
+                skipped_no_region += 1
                 continue
-            region, _ = Region.get_or_create(region=region_name)
+
             _, created = City.get_or_create(
-                city=city_name, region_id=region.id)
+                city=city_name, region_id=region_obj.id
+            )
             if created:
                 n += 1
+
+        if skipped_no_region:
+            print(f"[_import_cities] пропущено (регион не найден): {skipped_no_region}")
+
         return n
 
     def _import_coaches(self, path):
         df = self._read_table(path)
-        col = None
-        for c in df.columns:
-            cl = str(c).lower()
-            if "тренер" in cl or "coach" in cl:
-                col = c
-                break
+        col = self._find_column(df, "тренер", "coach")
         if col is None:
-            col = df.columns[0]
+            for c in df.columns:
+                cl = str(c).lower().strip().lstrip('\ufeff')
+                if cl != "id" and not cl.endswith("_id"):
+                    col = c
+                    break
 
         existing = {c.coach for c in Coach.select(Coach.coach)}
         n = 0
@@ -369,17 +440,28 @@ class ReferenceDataImportDialog(QDialog):
 
     def _import_patronymics(self, path):
         df = self._read_table(path)
-        pat_col, sex_col = None, None
-        for c in df.columns:
-            cl = str(c).lower()
-            if pat_col is None and "отчеств" in cl:
-                pat_col = c
-            if sex_col is None and ("пол" in cl or "sex" in cl):
-                sex_col = c
+
+        pat_col  = self._find_column(df, "отчество", "patronymic",
+                              exclude_keywords=("_id",))
+        sex_col  = self._find_column(df, "пол", "sex",
+                                    exclude_keywords=("_id",))
         if pat_col is None:
-            pat_col = df.columns[0]
-        if sex_col is None and len(df.columns) > 1:
-            sex_col = df.columns[1]
+            for c in df.columns:
+                cl = str(c).lower().strip().lstrip('\ufeff')
+                if cl != "id" and not cl.endswith("_id"):
+                    pat_col = c
+                    break
+        # pat_col, sex_col = None, None
+        # for c in df.columns:
+        #     cl = str(c).lower()
+        #     if pat_col is None and "отчеств" in cl:
+        #         pat_col = c
+        #     if sex_col is None and ("пол" in cl or "sex" in cl):
+        #         sex_col = c
+        # if pat_col is None:
+        #     pat_col = df.columns[0]
+        # if sex_col is None and len(df.columns) > 1:
+        #     sex_col = df.columns[1]
 
         n = 0
         for _, row in df.iterrows():
@@ -404,22 +486,26 @@ class ReferenceDataImportDialog(QDialog):
         df = self._read_table(path)
         cmap = {}
         for c in df.columns:
-            cl = str(c).lower()
-            if "фио" in cl or "player" in cl or "спортсмен" in cl:
+            cl = str(c).lower().strip().lstrip('\ufeff')
+
+            if cl == "id":
+                continue
+            if ("фио" in cl or "player" in cl or "спортсмен" in cl
+                    or "fio" in cl or "name" in cl):
                 cmap.setdefault("player", c)
-            elif "дата" in cl and ("рожд" in cl or "birth" in cl):
+            elif "дата" in cl or "birth" in cl or "bday" in cl:
                 cmap.setdefault("bday", c)
             elif "город" in cl or "city" in cl:
                 cmap.setdefault("city", c)
-            elif "регион" in cl or "субъект" in cl:
+            elif "регион" in cl or "субъект" in cl or "region" in cl:
                 cmap.setdefault("region", c)
-            elif "разряд" in cl:
+            elif "разряд" in cl or "rank" in cl or "category" in cl:
                 cmap.setdefault("razryad", c)
-            elif "тренер" in cl or "coach" in cl:
-                cmap.setdefault("coach", c)
+            elif "тренер" in cl or "coach_id" in cl:
+                cmap.setdefault("coach_id", c)
             elif "отчество" in cl or "patronymic" in cl:
                 cmap.setdefault("patronymic", c)
-            elif "пол" in cl or "sex" in cl:
+            elif "пол" in cl or "sex" in cl or "gender" in cl:
                 cmap.setdefault("sex", c)
 
         for req in ("player", "bday", "city", "region"):
@@ -454,8 +540,8 @@ class ReferenceDataImportDialog(QDialog):
             if razryad == "nan":
                 razryad = ""
 
-            coach_name = (str(row.get(cmap["coach"], "")).strip()
-                          if "coach" in cmap else "")
+            coach_name = (str(row.get(cmap["coach_id"], "")).strip()
+                          if "coach_id" in cmap else "")
             if coach_name == "nan":
                 coach_name = ""
 
