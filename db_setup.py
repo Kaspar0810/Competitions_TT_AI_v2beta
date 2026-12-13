@@ -89,8 +89,8 @@ def ensure_tables():
             db, init_from_config,
             Title, Coach, Region, City, Patronymic, Player, Players_full,
             Players_double, System, Choice, Delete_player, Result,
-            Referee, Team, Choice_Team, Game_list,
-            Choice_double_player, GskMember, Plan
+            Referee, Team, Choice_Team, Game_list, R1_list_m, R1_list_d,
+            R_list_d, R_list_m, Choice_double_player, GskMember, Plan
         )
         init_from_config()  # гарантируем актуальные параметры db
         if not db.is_closed():
@@ -100,8 +100,8 @@ def ensure_tables():
         db.create_tables([
             Title, Coach, Region, City, Patronymic, Player, Players_full,
             Players_double, System, Choice, Delete_player, Result,
-            Referee, Team, Choice_Team, Game_list,
-            Choice_double_player, GskMember, Plan
+            Referee, Team, Choice_Team, Game_list, R1_list_m, R1_list_d,
+            R_list_d, R_list_m, Choice_double_player, GskMember, Plan
         ], safe=True)
         return True, ""
     except Exception as e:

@@ -451,17 +451,6 @@ class ReferenceDataImportDialog(QDialog):
                 if cl != "id" and not cl.endswith("_id"):
                     pat_col = c
                     break
-        # pat_col, sex_col = None, None
-        # for c in df.columns:
-        #     cl = str(c).lower()
-        #     if pat_col is None and "отчеств" in cl:
-        #         pat_col = c
-        #     if sex_col is None and ("пол" in cl or "sex" in cl):
-        #         sex_col = c
-        # if pat_col is None:
-        #     pat_col = df.columns[0]
-        # if sex_col is None and len(df.columns) > 1:
-        #     sex_col = df.columns[1]
 
         n = 0
         for _, row in df.iterrows():
@@ -488,24 +477,36 @@ class ReferenceDataImportDialog(QDialog):
         for c in df.columns:
             cl = str(c).lower().strip().lstrip('\ufeff')
 
-            if cl == "id":
-                continue
-            if ("фио" in cl or "player" in cl or "спортсмен" in cl
-                    or "fio" in cl or "name" in cl):
+            # ─── ФИО ───
+            if cl in ("фио", "fio", "player", "спортсмен", "name", "фио_спортсмена"):
                 cmap.setdefault("player", c)
-            elif "дата" in cl or "birth" in cl or "bday" in cl:
+            # ─── дата рождения ───
+            elif cl in ("bday", "birth_date", "дата_рождения", "датарождения") \
+                    or ("дата" in cl and "рожд" in cl):
                 cmap.setdefault("bday", c)
-            elif "город" in cl or "city" in cl:
+            # ─── город ───
+            elif cl in ("city", "город"):
                 cmap.setdefault("city", c)
-            elif "регион" in cl or "субъект" in cl or "region" in cl:
+            # ─── регион ───
+            elif cl in ("region", "регион", "субъект", "субъект_рф"):
                 cmap.setdefault("region", c)
-            elif "разряд" in cl or "rank" in cl or "category" in cl:
+            # ─── разряд ───
+            elif cl in ("razryad", "разряд", "category", "rank"):
                 cmap.setdefault("razryad", c)
-            elif "тренер" in cl or "coach_id" in cl:
+            # ─── тренер (текст) ───
+            elif cl in ("coach", "тренер", "coach_name"):
+                cmap.setdefault("coach", c)
+            # ─── тренер (FK id) ───
+            elif cl in ("coach_id",):
                 cmap.setdefault("coach_id", c)
-            elif "отчество" in cl or "patronymic" in cl:
+            # ─── отчество (текст) ───
+            elif cl in ("patronymic", "отчество"):
                 cmap.setdefault("patronymic", c)
-            elif "пол" in cl or "sex" in cl or "gender" in cl:
+            # ─── отчество (FK id) ───
+            elif cl in ("patronymic_id",):
+                cmap.setdefault("patronymic_id", c)
+            # ─── пол ───
+            elif cl in ("sex", "gender", "пол"):
                 cmap.setdefault("sex", c)
 
         for req in ("player", "bday", "city", "region"):
@@ -544,25 +545,18 @@ class ReferenceDataImportDialog(QDialog):
                           if "coach_id" in cmap else "")
             if coach_name == "nan":
                 coach_name = ""
-
-            patr_name = (str(row.get(cmap["patronymic"], "")).strip()
-                         if "patronymic" in cmap else "")
-            if patr_name == "nan":
-                patr_name = ""
-
-            sex_raw = (str(row.get(cmap["sex"], "m")).strip().lower()
-                       if "sex" in cmap else "m")
-            if sex_raw in ("м", "муж", "m", "male"):
-                sex = "man"
-            elif sex_raw in ("ж", "жен", "w", "f", "female"):
-                sex = "woman"
-            else:
-                sex = "man"
-
-            coach_id = None
-            if coach_name:
-                coach_obj, _ = Coach.get_or_create(coach=coach_name)
-                coach_id = coach_obj.id
+#===========
+            # ─── отчество: сначала текст, потом FK ───
+            patr_name = ""
+            if "patronymic" in cmap:
+                pn = str(row.get(cmap["patronymic"], "")).strip()
+                if pn and pn.lower() != "nan":
+                    # защита: отчества не бывают чисто цифровыми
+                    if pn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                        print(f"[_import_players_full] {fio}: числовое отчество "
+                            f"'{pn}' в колонке «patronymic» — пропущено")
+                    else:
+                        patr_name = pn
 
             patr_id = None
             if patr_name:
@@ -570,7 +564,44 @@ class ReferenceDataImportDialog(QDialog):
                     patronymic=patr_name,
                     defaults={"sex": "m" if sex == "man" else "w"})
                 patr_id = p.id
+            elif "patronymic_id" in cmap:
+                # берём FK к уже существующей записи Patronymic
+                raw = row.get(cmap["patronymic_id"])
+                try:
+                    pid = int(float(str(raw).strip()))
+                except (TypeError, ValueError):
+                    pid = None
+                if pid is not None:
+                    p = Patronymic.get_or_none(Patronymic.id == pid)
+                    if p:
+                        patr_id = p.id
 
+            # ─── тренер: сначала текст, потом FK ───
+            coach_name = ""
+            if "coach" in cmap:
+                cn = str(row.get(cmap["coach"], "")).strip()
+                if cn and cn.lower() != "nan":
+                    if cn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                        print(f"[_import_players_full] {fio}: числовой тренер "
+                            f"'{cn}' в колонке «coach» — пропущено")
+                    else:
+                        coach_name = cn
+
+            coach_id = None
+            if coach_name:
+                coach_obj, _ = Coach.get_or_create(coach=coach_name)
+                coach_id = coach_obj.id
+            elif "coach_id" in cmap:
+                raw = row.get(cmap["coach_id"])
+                try:
+                    cid = int(float(str(raw).strip()))
+                except (TypeError, ValueError):
+                    cid = None
+                if cid is not None:
+                    c = Coach.get_or_none(Coach.id == cid)
+                    if c:
+                        coach_id = c.id
+# ================
             if Players_full.get_or_none(
                 (Players_full.player == fio) &
                 (Players_full.bday == bday)

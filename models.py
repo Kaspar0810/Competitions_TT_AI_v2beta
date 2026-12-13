@@ -134,7 +134,13 @@ class Title(BaseModel):
 class Patronymic(BaseModel):
     patronymic = CharField(45)
     sex = CharField(45)
-
+    def save(self, *args, **kwargs):
+            # защita от числовых отчеств
+            if self.patronymic and str(self.patronymic).strip().isdigit():
+                raise ValueError(
+                    f"Patronymic.patronymic не может быть числом: {self.patronymic!r}")
+            return super().save(*args, **kwargs)
+    
     class Meta:
         db_table = "patronymic"
         order_by = "patronymic" 
