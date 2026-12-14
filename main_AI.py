@@ -6268,7 +6268,7 @@ class MainWindow(QMainWindow):
         label_secretary_cat = QLabel("Категория:")
         label_secretary_cat.setMinimumWidth(80)
         self.new_comp_secretary_cat = QComboBox()
-        self.new_comp_secretary_cat.addItems(["ССВК", "1 кат., "2 кат.", "3 кат."])
+        self.new_comp_secretary_cat.addItems(["ССВК", "1 кат.", "2 кат.", "3 кат."])
         self.new_comp_secretary_cat.setStyleSheet("padding: 5px; font-size: 11px;")
         row6.addWidget(label_secretary_cat)
         row6.addWidget(self.new_comp_secretary_cat, 1)
