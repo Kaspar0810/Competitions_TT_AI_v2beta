@@ -327,13 +327,13 @@ class Team(BaseModel):
     class Meta:
         db_table = "teams"
         order_by = "r_sum"
-        indexes = (
-        (('id_pl1',), False),  # обычный индекс
-        (('id_pl2',), False),
-        (('id_pl3',), False),
-        (('id_pl4',), False),
-        (('id_pl5',), False),
-    )
+    #     indexes = (
+    #     (('id_pl1',), False),  # обычный индекс
+    #     (('id_pl2',), False),
+    #     (('id_pl3',), False),
+    #     (('id_pl4',), False),
+    #     (('id_pl5',), False),
+    # )
 
 class Choice_Team(BaseModel):
     team_choice = ForeignKeyField(Team)
@@ -404,9 +404,6 @@ class Plan(BaseModel):
 
     class Meta:
         db_table = "plans"
-        indexes = (
-            (('title_id',), False),
-        )
 
 # def migrate_create_plans_table():
 #     """Создаёт таблицу plans, если её нет. Идемпотентно."""
