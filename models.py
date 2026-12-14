@@ -119,7 +119,7 @@ class Title(BaseModel):
     secretary = CharField()
     kat_sec = CharField(10)
     full_name_comp = CharField()
-    pdf_comp = BlobField()
+    pdf_comp = BlobField(null=True)
     short_name_comp = CharField()
     tab_enabled = CharField()
     r_date = CharField()
