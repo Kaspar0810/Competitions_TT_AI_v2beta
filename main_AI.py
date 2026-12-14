@@ -162,7 +162,6 @@ class MainWindow(QMainWindow):
         
         # Данные для comboBox
         self.load_combo_data()
-        # self.load_referees_list()
         
         self.tab_context = {
             0: {"title": "Титул", "description": "Управление информацией о соревновании",
@@ -1800,33 +1799,78 @@ class MainWindow(QMainWindow):
         self.create_category_buttons()
 
     def on_new_referee_text_changed(self, text):
-        """Поиск судьи при вводе текста (главный судья)."""
-        # Не искать, если строка уже содержит '/' (значит, автозаполнили)
         if len(text) >= 2 and "/" not in text:
             self.find_referee_in_db(
                 text,
-                self.new_comp_referee,        # ← QLineEdit поля
-                self.new_comp_referee_cat,    # ← QComboBox категории
+                self.new_comp_referee,
+                self.new_comp_referee_city,        # ← NEW
+                self.new_comp_referee_cat,
             )
 
     def on_new_secretary_text_changed(self, text):
-        """Поиск секретаря при вводе текста (главный секретарь)."""
         if len(text) >= 2 and "/" not in text:
             self.find_referee_in_db(
                 text,
                 self.new_comp_secretary,
+                self.new_comp_secretary_city,      # ← NEW
                 self.new_comp_secretary_cat,
             )
+    # def find_referee_in_db(self, search_text, name_edit, category_combo):
+    #     """
+    #     Поиск судьи в базе данных.
 
-    def find_referee_in_db(self, search_text, name_edit, category_combo):
+    #     При нахождении:
+    #     • в поле name_edit подставляется строка «Фамилия И.О./Город»
+    #         (или «Фамилия И.О.», если города нет, или уже готовая
+    #         строка, если в поле family уже есть '/' );
+    #     • в category_combo устанавливается соответствующая категория.
+    #     """
+    #     try:
+    #         referees = Referee.select().where(Referee.family.contains(search_text))
+
+    #         if referees.count() > 0:
+    #             referee = referees.first()
+
+    #             family_raw = (referee.family or "").strip()
+    #             city_raw = (referee.city or "").strip()
+
+    #             # family может быть уже в формате "Фамилия И.О./Город"
+    #             if "/" in family_raw:
+    #                 full_str = family_raw
+    #             elif city_raw:
+    #                 full_str = f"{family_raw}/{city_raw}"
+    #             else:
+    #                 full_str = family_raw
+
+    #             # Подставляем в поле — блокируем сигналы, чтобы не вызвать рекурсию
+    #             name_edit.blockSignals(True)
+    #             try:
+    #                 name_edit.setText(full_str)
+    #             finally:
+    #                 name_edit.blockSignals(False)
+
+    #             # Устанавливаем категорию
+    #             category_text = self.get_category_display(referee.category)
+    #             idx = category_combo.findText(category_text)
+    #             if idx >= 0:
+    #                 category_combo.setCurrentIndex(idx)
+
+    #             self.show_referee_tooltip(referee.family, referee.category)
+    #         else:
+    #             # Не нашли — сбрасываем категорию
+    #             category_combo.setCurrentIndex(0)
+
+    #     except Exception as e:
+    #         print(f"Ошибка поиска судьи: {e}")
+
+    def find_referee_in_db(self, search_text, name_edit, city_edit, category_combo):
         """
-        Поиск судьи в базе данных.
+        Поиск судьи в БД.
 
         При нахождении:
-        • в поле name_edit подставляется строка «Фамилия И.О./Город»
-            (или «Фамилия И.О.», если города нет, или уже готовая
-            строка, если в поле family уже есть '/' );
-        • в category_combo устанавливается соответствующая категория.
+        • в name_edit — «Фамилия И.О.»;
+        • в city_edit — город;
+        • в category_combo — категория.
         """
         try:
             referees = Referee.select().where(Referee.family.contains(search_text))
@@ -1835,32 +1879,26 @@ class MainWindow(QMainWindow):
                 referee = referees.first()
 
                 family_raw = (referee.family or "").strip()
-                city_raw = (referee.city or "").strip()
+                city_raw   = (referee.city or "").strip()
 
-                # family может быть уже в формате "Фамилия И.О./Город"
-                if "/" in family_raw:
-                    full_str = family_raw
-                elif city_raw:
-                    full_str = f"{family_raw}/{city_raw}"
-                else:
-                    full_str = family_raw
-
-                # Подставляем в поле — блокируем сигналы, чтобы не вызвать рекурсию
+                # В name_edit — только ФИО (без города), в city_edit — город
                 name_edit.blockSignals(True)
                 try:
-                    name_edit.setText(full_str)
+                    name_edit.setText(family_raw)
                 finally:
                     name_edit.blockSignals(False)
 
-                # Устанавливаем категорию
+                city_edit.blockSignals(True)
+                try:
+                    city_edit.setText(city_raw)
+                finally:
+                    city_edit.blockSignals(False)
+
                 category_text = self.get_category_display(referee.category)
                 idx = category_combo.findText(category_text)
                 if idx >= 0:
                     category_combo.setCurrentIndex(idx)
-
-                self.show_referee_tooltip(referee.family, referee.category)
             else:
-                # Не нашли — сбрасываем категорию
                 category_combo.setCurrentIndex(0)
 
         except Exception as e:
@@ -1880,9 +1918,9 @@ class MainWindow(QMainWindow):
         """Преобразование отображаемого текста в код категории"""
         code_map = {
             'ВК (Всероссийская категория)': 'ССВК',
-            '1К (Первая категория)': '1К',
-            '2К (Вторая категория)': '2К',
-            '3К (Третья категория)': '3К'
+            '1К (Первая категория)': '1 кат.',
+            '2К (Вторая категория)': '2 кат.',
+            '3К (Третья категория)': '3 кат.'
         }
         return code_map.get(display_text, 'ВК')
 
@@ -1891,32 +1929,48 @@ class MainWindow(QMainWindow):
         # Можно показать временное сообщение или установить tooltip
         pass  # Опциональн
 
-    def save_or_update_referee(self, full_name, category):
-        """Сохраняет или обновляет судью в базе данных"""
+    def save_or_update_referee(self, full_name, category, city=""):
+        """
+        Создаёт/обновляет судью в БД.
+
+        full_name : ФИО (может содержать «/город» — тогда выделим отдельно)
+        category  : код категории (ССВК / 1К / 2К / 3К)
+        city      : город (если не передан — берётся из full_name после «/»)
+        """
         if not full_name:
             return None
-        
+
+        full_name = full_name.strip()
+        city = (city or "").strip()
+
+        # если в full_name есть «/Город» — выделим
+        if "/" in full_name:
+            parts = full_name.split("/", 1)
+            full_name = parts[0].strip()
+            if not city:
+                city = parts[1].strip()
+
         try:
-            from models import Referee
-            
-            # Ищем судью по фамилии
             referee = Referee.get_or_none(Referee.family == full_name)
-            
             if referee:
-                # Обновляем категорию, если она изменилась
+                changed = False
                 if referee.category != category:
                     referee.category = category
+                    changed = True
+                # город обновляем, только если он указан (не затираем пустым)
+                if city and (referee.city or "") != city:
+                    referee.city = city
+                    changed = True
+                if changed:
                     referee.save()
                 return referee.id
-            else:
-                # Создаем нового судью
-                new_referee = Referee.create(
-                    family=full_name,
-                    city="",
-                    category=category,
-                    signature=None
-                )
-                return new_referee.id
+            new_referee = Referee.create(
+                family=full_name,
+                city=city,
+                category=category,
+                signature=None,
+            )
+            return new_referee.id
         except Exception as e:
             print(f"Ошибка сохранения судьи: {e}")
             return None
@@ -6164,7 +6218,7 @@ class MainWindow(QMainWindow):
         row4.addWidget(self.new_comp_mesto, 1)
         new_comp_layout.addLayout(row4)
         
-        # Ряд 5: Главный судья и категория
+        # Ряд 5: Главный судья, город, категория
         row5 = QHBoxLayout()
         label_referee = QLabel("Главный судья:")
         label_referee.setMinimumWidth(120)
@@ -6174,17 +6228,25 @@ class MainWindow(QMainWindow):
         self.new_comp_referee.textChanged.connect(self.on_new_referee_text_changed)
         row5.addWidget(label_referee)
         row5.addWidget(self.new_comp_referee, 1)
-        
+
+        label_referee_city = QLabel("Город:")
+        label_referee_city.setMinimumWidth(60)
+        self.new_comp_referee_city = QLineEdit()
+        self.new_comp_referee_city.setPlaceholderText("Город")
+        self.new_comp_referee_city.setStyleSheet("padding: 5px; font-size: 11px;")
+        row5.addWidget(label_referee_city)
+        row5.addWidget(self.new_comp_referee_city, 1)
+
         label_referee_cat = QLabel("Категория:")
         label_referee_cat.setMinimumWidth(80)
         self.new_comp_referee_cat = QComboBox()
-        self.new_comp_referee_cat.addItems(["ССВК", "1К", "2К", "3К"])
+        self.new_comp_referee_cat.addItems(["ССВК", "1 кат.", "2 кат.", "3 кат."])
         self.new_comp_referee_cat.setStyleSheet("padding: 5px; font-size: 11px;")
         row5.addWidget(label_referee_cat)
         row5.addWidget(self.new_comp_referee_cat, 1)
         new_comp_layout.addLayout(row5)
         
-        # Ряд 6: Главный секретарь и категория
+        # Ряд 6: Главный секретарь, город, категория
         row6 = QHBoxLayout()
         label_secretary = QLabel("Главный секретарь:")
         label_secretary.setMinimumWidth(120)
@@ -6194,11 +6256,19 @@ class MainWindow(QMainWindow):
         self.new_comp_secretary.textChanged.connect(self.on_new_secretary_text_changed)
         row6.addWidget(label_secretary)
         row6.addWidget(self.new_comp_secretary, 1)
-        
+
+        label_secretary_city = QLabel("Город:")
+        label_secretary_city.setMinimumWidth(60)
+        self.new_comp_secretary_city = QLineEdit()
+        self.new_comp_secretary_city.setPlaceholderText("Город")
+        self.new_comp_secretary_city.setStyleSheet("padding: 5px; font-size: 11px;")
+        row6.addWidget(label_secretary_city)
+        row6.addWidget(self.new_comp_secretary_city, 1)
+
         label_secretary_cat = QLabel("Категория:")
         label_secretary_cat.setMinimumWidth(80)
         self.new_comp_secretary_cat = QComboBox()
-        self.new_comp_secretary_cat.addItems(["ССВК", "1К", "2К", "3К"])
+        self.new_comp_secretary_cat.addItems(["ССВК", "1 кат., "2 кат.", "3 кат."])
         self.new_comp_secretary_cat.setStyleSheet("padding: 5px; font-size: 11px;")
         row6.addWidget(label_secretary_cat)
         row6.addWidget(self.new_comp_secretary_cat, 1)
@@ -12936,8 +13006,6 @@ class MainWindow(QMainWindow):
         """Сохранение нового соревнования"""
         name = self.new_comp_name.text().strip()
 
-        # self.current_title_id.table_on_comp = 4
-        # self.current_title_id.time_on_match = 15
 
         if not name:
             QMessageBox.warning(self, "Ошибка", "Введите название соревнования")
@@ -12970,31 +13038,59 @@ class MainWindow(QMainWindow):
         try:
             from models import Referee, Title
             
-            # Сохраняем главного судью
+            # ─── Главный судья ───
             referee_name = self.new_comp_referee.text().strip()
+            referee_city = (self.new_comp_referee_city.text().strip()
+                            if hasattr(self, 'new_comp_referee_city') else "")
+            referee_cat  = self.new_comp_referee_cat.currentText()
+            
+            
             if referee_name:
                 referee, created = Referee.get_or_create(
                     family=referee_name,
                     defaults={
-                        'city': '',
-                        'category': self.new_comp_referee_cat.currentText(),
-                        'position': 'Гл. судья',   # добавляем
-                        'signature': None
+                        'city':     referee_city,
+                        'category': referee_cat,
+                        'signature': None,
                     }
                 )
-            
-            # Сохраняем главного секретаря
+                if not created:
+                    # обновляем, если значения изменились
+                    changed = False
+                    if referee.city != referee_city and referee_city:
+                        referee.city = referee_city
+                        changed = True
+                    if referee.category != referee_cat:
+                        referee.category = referee_cat
+                        changed = True
+                    if changed:
+                        referee.save()
+
+            # ─── Главный секретарь ───
             secretary_name = self.new_comp_secretary.text().strip()
+            secretary_city = (self.new_comp_secretary_city.text().strip()
+                              if hasattr(self, 'new_comp_secretary_city') else "")
+            secretary_cat  = self.new_comp_secretary_cat.currentText()
+
             if secretary_name:
                 secretary, created = Referee.get_or_create(
                     family=secretary_name,
                     defaults={
-                        'city': '',
-                        'category': self.new_comp_secretary_cat.currentText(),
-                        'position': 'Гл. секретарь',   # добавляем
-                        'signature': None
+                        'city':     secretary_city,
+                        'category': secretary_cat,
+                        'signature': None,
                     }
                 )
+                if not created:
+                    changed = False
+                    if secretary.city != secretary_city and secretary_city:
+                        secretary.city = secretary_city
+                        changed = True
+                    if secretary.category != secretary_cat:
+                        secretary.category = secretary_cat
+                        changed = True
+                    if changed:
+                        secretary.save()
             
             rating_date_str = QDate.currentDate().toString("yyyy_MM")
             
@@ -13071,9 +13167,13 @@ class MainWindow(QMainWindow):
             self.comp_vozrast_label.setText(title.vozrast)
             self.comp_dates_label.setText(f"{title.data_start.strftime('%d.%m.%Y')} - {title.data_end.strftime('%d.%m.%Y')}")
             self.comp_mesto_label.setText(title.mesto)
-            self.comp_referee_label.setText(referee_name or "-")
+            self.comp_referee_label = (f"{referee_name}/{referee_city}"
+                                        if referee_city else referee_name)
+            # self.comp_referee_label.setText(referee_name or "-")
             self.comp_referee_category_label.setText(title.kat_ref)
-            self.comp_secretary_label.setText(secretary_name or "-")
+            # self.comp_secretary_label.setText(secretary_name or "-")
+            self.comp_secretary_label = (f"{secretary_name}/{secretary_city}"
+                   if secretary_city else secretary_name)
             self.comp_secretary_category_label.setText(title.kat_sec)
             
             # Обновляем список годов и соревнований
@@ -13125,9 +13225,17 @@ class MainWindow(QMainWindow):
         self.new_comp_end.setDate(QDate.currentDate().addDays(7))
         self.new_comp_mesto.clear()
         self.new_comp_referee.clear()
-        self.new_comp_referee_cat.setCurrentIndex(0)
         self.new_comp_secretary.clear()
+        if hasattr(self, 'new_comp_referee_city'):
+            self.new_comp_referee_city.clear()
+        self.new_comp_referee_cat.setCurrentIndex(0)
+        if hasattr(self, 'new_comp_secretary_city'):
+            self.new_comp_secretary_city.clear()
         self.new_comp_secretary_cat.setCurrentIndex(0)
+        # self.new_comp_referee_cat.setCurrentIndex(0) 
+        # self.new_comp_secretary_cat.setCurrentIndex(0)
+        # self.new_comp_referee_city.clear()      # ← NEW
+        # self.new_comp_secretary_city.clear()    # ← NEW
         
         # Скрываем форму, показываем информацию
         self.new_comp_frame.setVisible(False)
@@ -20734,271 +20842,6 @@ class MainWindow(QMainWindow):
             import traceback
             traceback.print_exc()
             QMessageBox.critical(self, "Ошибка", f"Не удалось создать PDF: {str(e)}")
-
-
-
-# === круговые таблицы ====
-    # def table_made(self, pv, stage):
-    #     """создание таблиц kg - количество групп(таблиц), g2 - наибольшое кол-во участников в группе
-    #     pv - ориентация страницы, е - если участников четно группам, т - их количество"""
-    #     from reportlab.platypus import Table, SimpleDocTemplate, Paragraph, Spacer
-    #     from reportlab.lib.pagesizes import A4, landscape
-    #     from reportlab.lib import colors
-    #     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle as PS
-    #     from reportlab.lib.units import cm
-    #     import os
-        
-    #     if not self.current_title_id:
-    #         return
-
-    #     # Папка для сохранения
-    #     pdf_dir = "table_pdf"
-    #     if not os.path.exists(pdf_dir):
-    #         os.makedirs(pdf_dir)
-
-    #     stage_list_sf = ["Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]
-        
-    #     # Получаем system_id для этапа
-    #     system = System.get_or_none(
-    #         (System.title_id == self.current_title_id) &
-    #         (System.sex == self.current_sex) &
-    #         (System.stage == stage)
-    #     )
-    #     # определяем пол для титула на PDF
-    #     title = Title.get_by_id(self.current_title_id)
-
-    #     title_sex = self.sex_for_title(stage)
-      
-    #     if not system:
-    #         QMessageBox.warning(self, "Ошибка", f"Этап '{stage}' не найден в системе")
-    #         return
-         
-    #     # Определяем параметры таблиц
-    #     if stage == "Чистые групповые таблицы":
-    #         kg = system.total_group  # кол-во групп
-    #         max_pl = system.max_player
-    #         if max_pl <= 3:
-    #             pv = "альбомная" 
-    #     elif stage in stage_list_sf:  # если этап полуфинал
-    #         kg = system.total_group  # кол-во групп
-    #         max_pl = system.max_player
-    #     elif stage == "Квалификация":
-    #         kg = system.total_group  # кол-во групп
-    #         max_pl = system.max_player
-    #         if max_pl <= 3:
-    #             pv = "альбомная"
-    #     else:  # игры в финале по кругу или одна круговая таблица
-    #         kg = 1
-    #         max_pl = system.max_player
-    #         pv = "альбомная"
-
-    #     family_col = 0
-    #     # Определяем ориентацию страницы
-    #     if pv == "альбомная":
-    #         page_size = landscape(A4)
-    #         if max_pl <= 3:
-    #             family_col = 5.0
-    #             wcells = 5.5 / max_pl if max_pl > 0 else 1
-    #         elif max_pl > 3 and max_pl <= 8:
-    #             family_col = 5.0
-    #             wcells = 20.0 / max_pl if max_pl > 0 else 1
-    #         else:
-    #             family_col = 4.6
-    #             wcells = 20.0 / max_pl if max_pl > 0 else 1
-    #         center_stage = 210
-    #     else:
-    #         page_size = A4
-    #         family_col = 5.0
-    #         center_stage = 140
-    #         wcells = 10.0 / max_pl if max_pl > 0 else 1
-    #         wcells = round(wcells, 2)
-        
-    #     # Ширина столбцов
-    #     col = ((wcells * cm,) * max_pl)
-        
-    #     # кол-во столбцов в таблице и их ширина
-    #     cW = ((0.4 * cm, family_col * cm) + col + (0.8 * cm, 1 * cm, 1 * cm))
-        
-    #     # Высота строки
-    #     if kg == 1:
-    #         if max_pl > 16:
-    #             rH = (0.42 * cm)
-    #         else:
-    #             rH = (0.47 * cm)
-    #     else:
-    #         rH = (0.29 * cm)
-        
-    #     # Заголовки столбцов
-    #     num_columns = [str(i + 1) for i in range(max_pl)]
-    #     zagolovok = (['№', 'Участники/ Город'] + num_columns + ['Очки', 'Соот', 'Место'])
-        
-    #     # Стили для таблицы
-    #     tblstyle = []
-    #     for q in range(1, max_pl + 1):
-    #         # город участника курсивом
-    #         tblstyle.append(('FONTNAME', (1, q * 2), (1, q * 2), "DejaVuSerif-Italic"))
-    #         # участник жирным
-    #         tblstyle.append(('FONTNAME', (1, q * 2 - 1), (1, q * 2 - 1), "DejaVuSerif-Bold"))
-    #         # выравнивание
-    #         tblstyle.append(('ALIGN', (1, q * 2 - 1), (1, q * 2 - 1), 'LEFT'))
-    #         # объединение ячеек 1 столбца
-    #         tblstyle.append(('SPAN', (0, q * 2 - 1), (0, q * 2)))
-    #         # объединение ячеек "Очки"
-    #         tblstyle.append(('SPAN', (max_pl + 2, q * 2 - 1), (max_pl + 2, q * 2)))
-    #         # объединение ячеек "Соот"
-    #         tblstyle.append(('SPAN', (max_pl + 3, q * 2 - 1), (max_pl + 3, q * 2)))
-    #         # объединение ячеек "Место"
-    #         tblstyle.append(('SPAN', (max_pl + 4, q * 2 - 1), (max_pl + 4, q * 2)))
-    #         # объединение диагональных клеток
-    #         tblstyle.append(('SPAN', (q + 1, q * 2 - 1), (q + 1, q * 2)))
-    #         # заливка диагональных клеток
-    #         tblstyle.append(('BACKGROUND', (q + 1, q * 2 - 1), (q + 1, q * 2), colors.lightgreen))
-        
-    #     # Стили для линий сетки
-    #     ts_grid = []
-    #     for p in range(0, max_pl * 2 + 1):
-    #         if p % 2 == 0:
-    #             ts_grid.append(('LINEBELOW', (1, p + 2), (-1, p + 2), 0.25, colors.black))
-    #         else:
-    #             ts_grid.append(('LINEBELOW', (2, p), (-1, p), 0.25, colors.grey, None, (1, 1)))
-        
-    #     # Полный стиль таблицы
-    #     ts = TableStyle([
-    #         ('FONTNAME', (0, 0), (-1, -1), "DejaVuSerif"),
-    #         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-    #         ('FONTSIZE', (0, 0), (-1, -1), 6),
-    #         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-    #         ('FONTNAME', (0, 0), (max_pl + 5, 0), "DejaVuSerif-Bold"),
-    #         ('VALIGN', (0, 0), (max_pl + 5, 0), 'MIDDLE'),
-    #         ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-    #         ('BACKGROUND', (0, 0), (max_pl + 5, 0), colors.yellow),
-    #         ('TEXTCOLOR', (0, 0), (-1, -1), colors.darkblue),
-    #         ('LINEABOVE', (0, 0), (-1, 1), 1, colors.black),
-    #         ('INNERGRID', (0, 0), (1, -1), 0.25, colors.black),
-    #         ('LINEAFTER', (1, 0), (-1, -1), 0.25, colors.black),
-    #         ('BOX', (0, 0), (-1, -1), 2, colors.black)
-    #     ] + tblstyle + ts_grid)
-        
-    #     # Получаем данные для таблиц
-    #     dict_table = self.get_table_data(stage, kg, ts, zagolovok, cW, rH, max_pl)
-        
-    #     # Стили для заголовков
-    #     h1 = PS("normal", fontSize=12, fontName="DejaVuSerif-Italic",
-    #             leftIndent=center_stage, spacebefore=10, textColor="green")
-        
-    #     h2 = PS("normal", fontSize=11, fontName="DejaVuSerif-Italic",
-    #             leftIndent=200, spacebefore=20, textColor="brown")
-        
-    #     # Создаем элементы документа
-    #     elements = []
-        
-    #     if kg == 1:  # одна таблица
-    #         data = [[dict_table[0]]]
-    #         shell_table = Table(data, colWidths=[28 * cm])
-    #         elements.append(shell_table)
-    #     else:
-    #         if pv == "альбомная":  # альбомная страница - таблицы в ряд
-    #             for k in range(0, kg, 2):
-    #                 if k + 1 < kg:
-    #                     data_1 = [[dict_table[k]]]
-    #                     data_2 = [[dict_table[k + 1]]]
-    #                     tbl_1 = Table(data_1, colWidths=["*", "*"])
-    #                     tbl_2 = Table(data_2, colWidths=["*", "*"])
-    #                     tbl_1.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
-    #                     tbl_2.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
-                        
-    #                     gr_1 = f'группа {k + 1}'
-    #                     gr_2 = f'группа {k + 2}'
-                        
-    #                     # Компоновка двух таблиц в строку
-    #                     col1 = [Paragraph(gr_1, h2), tbl_1]
-    #                     col2 = [Paragraph(gr_2, h2), tbl_2]
-    #                     combined = Table([[col1, col2]], colWidths=[14 * cm, 14 * cm], hAlign='CENTER')
-    #                     combined.setStyle(TableStyle([
-    #                         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-    #                         ('LEFTPADDING', (0, 0), (-1, -1), 5),
-    #                         ('RIGHTPADDING', (0, 0), (-1, -1), 5),
-    #                     ]))
-    #                     elements.append(combined)
-    #                 else:
-    #                     # Нечетное количество групп - последняя таблица одна
-    #                     data_1 = [[dict_table[k]]]
-    #                     tbl_1 = Table(data_1, colWidths=["*", "*"])
-    #                     tbl_1.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
-    #                     gr_1 = f'группа {k + 1}'
-    #                     col1 = [Paragraph(gr_1, h2), tbl_1]
-    #                     combined = Table([[col1]], colWidths=["*", "*"], hAlign='LEFT')
-    #                     combined.setStyle(TableStyle([
-    #                         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-    #                         ('LEFTPADDING', (0, 0), (-1, -1), 5),
-    #                         ('RIGHTPADDING', (0, 0), (-1, -1), 5),
-    #                     ]))
-    #                     elements.append(combined)
-    #         else:  # книжная страница - таблицы в столбец
-    #             for k in range(kg):
-    #                 data_1 = [[dict_table[k]]]
-    #                 tbl_1 = Table(data_1, colWidths=["*", "*"])
-    #                 tbl_1.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'LEFT')]))
-    #                 gr_1 = f'группа {k + 1}'
-    #                 col1 = [Paragraph(gr_1, h2), tbl_1]
-    #                 combined = Table([[col1]], colWidths=["*", "*"], hAlign='LEFT')
-    #                 combined.setStyle(TableStyle([
-    #                     ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-    #                     ('LEFTPADDING', (0, 0), (-1, -1), 5),
-    #                     ('RIGHTPADDING', (0, 0), (-1, -1), 5),
-    #                 ]))
-    #                 elements.append(combined)
-        
-    #     # Формируем имя файла
-    #     short_name = title.short_name_comp if title.short_name_comp else title.name
-    #     import re
-    #     clean_name = re.sub(r'[\\/*?:"<>|]', "", str(short_name))
-    #     clean_name = clean_name[:50] if len(clean_name) > 50 else clean_name
-        
-    #     sex = "M" if self.current_sex == "man" else "W"
-
-    #     if stage == "Одна таблица":
-    #         title_text = f"Финальные соревнования. Одиночный разряд. {title_sex}."
-    #         name_table = f"{clean_name}_{sex}_one_table.pdf"
-    #     elif stage == "Чистая таблица":
-    #         title_text = f"Финальные соревнования. Одиночный разряд. {title_sex}."
-    #         name_table = f"{clean_name}_{sex}_clear_table.pdf"
-    #     elif stage == "Чистые групповые таблицы":
-    #         title_text = f"Квалификационные соревнования. {title_sex}."
-    #         name_table = f"{clean_name}_{sex}_clear_group.pdf"
-    #     elif stage == "Квалификация":
-    #         title_text = f"Квалификационные соревнования. {title_sex}."
-    #         name_table = f"{clean_name}_{sex}_table_group.pdf"
-    #     elif stage in ["Квалификация. 1-й полуфинал", "Квалификация. 2-й полуфинал"]:
-    #         number_str = stage[:stage.rfind("-")]
-    #         number_fin = number_str.replace("Квалификация. ", "")
-    #         title_text = f"{stage}. {title_sex}."
-    #         name_table = f"{clean_name}_{sex}_{number_fin}-semifinal.pdf"
-    #     else:
-    #         # Финал
-    #         number_fin = stage[:stage.rfind("-")] if "-" in stage else stage
-    #         # Получаем начальное место для финала
-    #         first_mesto = self.get_final_start_place(stage)
-    #         last_mesto = first_mesto + max_pl - 1 if max_pl > 0 else first_mesto
-    #         title_text = f'Финальные соревнования.({first_mesto}-{last_mesto} место). Одиночный разряд. {title_sex}.'
-    #         name_table = f"{clean_name}_{sex}_{number_fin}-final.pdf"
-        
-    #     # Создаем PDF
-    #     filename = os.path.join(pdf_dir, name_table)
-
-    #     doc = SimpleDocTemplate(filename, pagesize=page_size)
-    #     doc.topMargin = 1.8 * cm
-    #     doc.leftMargin = 1 * cm
-        
-    #     # Добавляем заголовок
-    #     elements.insert(0, Paragraph(title_text, h1))
-        
-    #     # Строим документ
-    #     doc.build(elements, onFirstPage=self.func_zagolovok, onLaterPages=self.func_zagolovok)
-        
-    #     return name_table
-
-
 # ======= proba ===
     def table_made(self, pv, stage):
             """создание таблиц kg - количество групп(таблиц), g2 - наибольшое кол-во участников в группе
@@ -35677,7 +35520,6 @@ class MainWindow(QMainWindow):
         for pos in placement:
             idx_pl = placement[pos]
             pl_id = 'X' if idx_pl is None else sportsmen_data[idx_pl]
-            # pl_id = 'X' if idx_pl == 'X' else sportsmen_data[idx_pl]
             player_list.append(pl_id)
 
 
@@ -35721,8 +35563,6 @@ class MainWindow(QMainWindow):
         name = (stage_obj.stage or "").strip()
         if name in self._EXCLUDED_STAGE_NAMES:
             return False
-        # if self._is_pair_stage(stage_obj):
-        #     return False
         return True
 # Титульный лист
     def view_title_page(self):
@@ -35782,7 +35622,7 @@ class MainWindow(QMainWindow):
             gsk_list.append({
                 'family': self._parse_referee_string(title.referee)['family'],
                 'city': self._parse_referee_string(title.referee)['city'],
-                'category': title.kat_ref or 'ССВК',
+                'category': title.kat_ref or '-',
                 'position': 'Гл. судья'
             })
         # Секретарь
@@ -35790,7 +35630,7 @@ class MainWindow(QMainWindow):
             gsk_list.append({
                 'family': self._parse_referee_string(title.secretary)['family'],
                 'city': self._parse_referee_string(title.secretary)['city'],
-                'category': title.kat_sec or 'ССВК',
+                'category': title.kat_sec or '-',
                 'position': 'Гл. секретарь'
             })
         # Остальные
@@ -36112,8 +35952,8 @@ class MainWindow(QMainWindow):
                 # этапов: Одна таблица / Квалификация / ПФ1 / ПФ2 / 1-й финал / 2-й финал / … / Суперфинал
                 if "Список участников" in desc:
                     stage_priority = 0
-                elif "Список призёров" in desc:
-                    stage_priority = 1
+                # elif "Список призёров" in desc:
+                #     stage_priority = 1
                 elif "Итоговый протокол" in desc:
                     stage_priority = 2
                 else:
@@ -38384,11 +38224,14 @@ class GskManagementDialog(QDialog):
 
         # Таблица
         self.table = QTableWidget()
-        self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["№", "ФИО", "Город/Категория", "Должность"])
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setColumnCount(5)
+        self.table.setHorizontalHeaderLabels(
+            ["№", "ФИО / Город", "Категория", "Должность", ""]
+        )
+        hdr = self.table.horizontalHeader()
+        hdr.setSectionResizeMode(1, QHeaderView.Stretch)
+        hdr.setSectionResizeMode(4, QHeaderView.Fixed)
+        self.table.setColumnWidth(4, 50)
         layout.addWidget(self.table)
 
         # Панель добавления
@@ -38435,25 +38278,118 @@ class GskManagementDialog(QDialog):
         self.load_referees()
 
     def load_referees(self):
-        """Загружает список судей в comboBox"""
         self.referee_combo.blockSignals(True)
         self.referee_combo.clear()
-        self.referee_combo.addItem("Выберите судью")
-        referees = Referee.select().order_by(Referee.family)
-        for ref in referees:
-            self.referee_combo.addItem(f"{ref.family} ({ref.city or '—'})", ref.id)
+        self.referee_combo.addItem("— выбрать из справочника —", None)
+        self.referee_combo.addItem("➕ Новый судья…", "__NEW__")          # ← NEW
+
+        for ref in Referee.select().order_by(Referee.family):
+            city = ref.city or "—"
+            cat = ref.category or "—"
+            label = f"{ref.family} / {city}  ({cat})"
+            self.referee_combo.addItem(label, ref.id)
+
         self.referee_combo.blockSignals(False)
 
+        # При выборе «Новый судья…» — открыть диалог ввода
+        try:
+            self.referee_combo.currentIndexChanged.disconnect(self._on_referee_combo_changed)
+        except Exception:
+            pass
+        self.referee_combo.currentIndexChanged.connect(self._on_referee_combo_changed)
+
+    def _on_referee_combo_changed(self, _idx):
+        data = self.referee_combo.currentData()
+        if data == "__NEW__":
+            new_id = self._create_new_referee()
+            if new_id:
+                # перезагружаем список и выбираем созданного
+                self.load_referees()
+                idx = self.referee_combo.findData(new_id)
+                if idx >= 0:
+                    self.referee_combo.setCurrentIndex(idx)
+            else:
+                # откатились — возвращаем первый пункт
+                self.referee_combo.setCurrentIndex(0)
+
+    def _create_new_referee(self):
+        """Мини-диалог: ФИО, город, категория → создаёт Referee. Возвращает id или None."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Новый судья")
+        dlg.setModal(True)
+
+        lay = QVBoxLayout(dlg)
+        form = QFormLayout()
+
+        fio_edit = QLineEdit()
+        fio_edit.setPlaceholderText("Фамилия И.О.")
+        form.addRow("ФИО:", fio_edit)
+
+        city_edit = QLineEdit()
+        city_edit.setPlaceholderText("Город")
+        form.addRow("Город:", city_edit)
+
+        cat_combo = QComboBox()
+        cat_combo.addItems(["ССВК", "1 Кат.", "2 Кат.", "3 Кат."])
+        form.addRow("Категория:", cat_combo)
+
+        lay.addLayout(form)
+
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+
+        if dlg.exec_() != QDialog.Accepted:
+            return None
+
+        fio = fio_edit.text().strip()
+        city = city_edit.text().strip()
+        cat = cat_combo.currentText().strip()
+
+        if not fio:
+            QMessageBox.warning(self, "Ошибка", "Введите ФИО")
+            return None
+
+        # Проверяем, нет ли уже такого судьи
+        existing = Referee.get_or_none(
+            (Referee.family == fio) & (Referee.city == city)
+        )
+        if existing:
+            reply = QMessageBox.question(
+                self, "Такой судья уже есть",
+                f"{fio} ({city}) уже есть в базе (id={existing.id}).\n"
+                f"Использовать существующую запись?",
+                QMessageBox.Yes | QMessageBox.No
+            )
+            if reply == QMessageBox.Yes:
+                return existing.id
+            return None
+
+        try:
+            ref = Referee.create(
+                family=fio,
+                city=city,
+                category=cat,
+                signature=None,
+            )
+            return ref.id
+        except Exception as e:
+            QMessageBox.critical(self, "Ошибка", f"Не удалось создать судью: {e}")
+            return None
+
     def load_data(self):
-        """Загружает текущий состав ГСК из Title и gskmember"""
         title = Title.get_by_id(self.title_id)
         self.title_label.setText(f"Соревнование: {title.name}")
 
-        # Получаем главного судью и секретаря из Title (для отображения, но не редактирования)
         self.main_referee = self._parse_referee(title.referee)
-        self.main_secretary = self._parse_referee(title.secretary)
+        if self.main_referee:
+            self.main_referee['category'] = title.kat_ref or "—"
 
-        # Загружаем остальных из gskmember
+        self.main_secretary = self._parse_referee(title.secretary)
+        if self.main_secretary:
+            self.main_secretary['category'] = title.kat_sec or "—"
+
         members = GskMember.select().where(GskMember.title_id == self.title_id)
         self.members_data = []
         for m in members:
@@ -38464,8 +38400,8 @@ class GskManagementDialog(QDialog):
                 'ref_id': gsk_mem.id,
                 'family': gsk_mem.family,
                 'city': gsk_mem.city or '',
-                'category': gsk_mem.category,
-                'position': m.position
+                'category': gsk_mem.category or '',
+                'position': m.position,
             })
 
         self.refresh_table()
@@ -38479,53 +38415,129 @@ class GskManagementDialog(QDialog):
         return {'family': ref_str.strip(), 'city': ''}
 
     def refresh_table(self):
-        """Обновляет таблицу"""
         self.table.setRowCount(0)
         row = 0
 
-        # Добавляем главного судью (если есть)
+        # ─── Главный судья ───
         if self.main_referee:
             self.table.insertRow(row)
-            self._set_table_row(row, self.main_referee['family'], self.main_referee['city'], "Гл. судья", readonly=True)
+            fio_city = self.main_referee['family']
+            if self.main_referee['city']:
+                fio_city += f"/{self.main_referee['city']}"
+            self._set_table_row(
+                row, fio_city,
+                self.main_referee.get('category', '—'),
+                "Гл. судья", readonly=True
+            )
             row += 1
 
-        # Добавляем секретаря (если есть)
+        # ─── Главный секретарь ───
         if self.main_secretary:
             self.table.insertRow(row)
-            self._set_table_row(row, self.main_secretary['family'], self.main_secretary['city'], "Гл. секретарь", readonly=True)
+            fio_city = self.main_secretary['family']
+            if self.main_secretary['city']:
+                fio_city += f"/{self.main_secretary['city']}"
+            self._set_table_row(
+                row, fio_city,
+                self.main_secretary.get('category', '—'),
+                "Гл. секретарь", readonly=True
+            )
             row += 1
 
-        # Добавляем остальных
-        for idx, item in enumerate(self.members_data, start=1):
+        # ─── Остальные члены ГСК ───
+        for item in self.members_data:
             self.table.insertRow(row)
-            self._set_table_row(row, item['family'], f"{item['city']} ({item['category']})", item['position'])
-            # Сохраняем ID записи в UserRole для удаления
+            fio_city = item['family']
+            if item['city']:
+                fio_city += f"/{item['city']}"
+            self._set_table_row(
+                row, fio_city,
+                item['category'] or "—",
+                item['position'],
+                readonly=False
+            )
             self.table.item(row, 0).setData(Qt.UserRole, item['id'])
             row += 1
 
-        # Добавляем кнопку удаления для редактируемых строк (кроме первых двух)
+        # ─── Кнопка «Удалить» в 5-й колонке (только для редактируемых строк) ───
         for r in range(2, self.table.rowCount()):
             del_btn = QPushButton("🗑️")
-            del_btn.setStyleSheet("background-color: #f44336; color: white;")
+            del_btn.setToolTip("Удалить из состава ГСК")
+            del_btn.setStyleSheet(
+                "background-color: #f44336; color: white; "
+                "padding: 2px 6px; font-weight: bold;"
+            )
             del_btn.clicked.connect(lambda checked, row=r: self.delete_member(row))
-            self.table.setCellWidget(r, 3, del_btn)
+            self.table.setCellWidget(r, 4, del_btn)
 
-    def _set_table_row(self, row, family, city_category, position, readonly=False):
+        # для главных судьи/секретаря колонка 4 пустая, но с серым фоном
+        for r in range(min(2, self.table.rowCount())):
+            empty = QTableWidgetItem("")
+            empty.setBackground(Qt.lightGray)
+            empty.setFlags(empty.flags() & ~Qt.ItemIsEditable)
+            self.table.setItem(r, 4, empty)
+
+    # def refresh_table(self):
+    #     self.table.setRowCount(0)
+    #     row = 0
+
+        # # Главный судья — «Фамилия И.О./Город»
+        # if self.main_referee:
+        #     self.table.insertRow(row)
+        #     fio_city = self.main_referee['family']
+        #     kat_ref = self.main_referee['category']
+        #     if self.main_referee['city']:
+        #         fio_city += f"/{self.main_referee['city']}"
+        #     self._set_table_row(row, fio_city, kat_ref, "Гл. судья", readonly=True)
+        #     row += 1
+
+        # # Главный секретарь — то же
+        # if self.main_secretary:
+        #     self.table.insertRow(row)
+        #     fio_city = self.main_secretary['family']
+        #     kat_sec = self.main_referee['category']
+        #     if self.main_secretary['city']:
+        #         fio_city += f"/{self.main_secretary['city']}"
+        #     self._set_table_row(row, fio_city, kat_sec, "Гл. секретарь", readonly=True)
+        #     row += 1
+
+        # # Остальные члены ГСК
+        # for item in self.members_data:
+        #     self.table.insertRow(row)
+        #     fio_city = item['family']
+        #     if item['city']:
+        #         fio_city += f"/{item['city']}"
+        #     self._set_table_row(
+        #         row, fio_city,
+        #         item['category'] or "—",
+        #         item['position']
+        #     )
+        #     self.table.item(row, 0).setData(Qt.UserRole, item['id'])
+        #     row += 1
+
+        # # Кнопка удаления для редактируемых строк
+        # for r in range(2, self.table.rowCount()):
+        #     del_btn = QPushButton("🗑️")
+        #     del_btn.setStyleSheet("background-color: #f44336; color: white;")
+        #     del_btn.clicked.connect(lambda checked, row=r: self.delete_member(row))
+        #     self.table.setCellWidget(r, 3, del_btn)
+
+    def _set_table_row(self, row, family, category, position, readonly=False):
         self.table.setItem(row, 0, QTableWidgetItem(str(row + 1)))
         self.table.setItem(row, 1, QTableWidgetItem(family))
-        self.table.setItem(row, 2, QTableWidgetItem(city_category))
+        self.table.setItem(row, 2, QTableWidgetItem(category))
         self.table.setItem(row, 3, QTableWidgetItem(position))
+        self.table.setItem(row, 4, QTableWidgetItem(""))         # ← NEW
         if readonly:
-            for col in range(4):
+            for col in range(5):                                  # ← было range(4)
                 item = self.table.item(row, col)
                 if item:
                     item.setBackground(Qt.lightGray)
                     item.setFlags(item.flags() & ~Qt.ItemIsEditable)
 
     def add_member(self):
-        """Добавляет выбранного судью в список"""
         ref_id = self.referee_combo.currentData()
-        if not ref_id:
+        if not ref_id or ref_id == "__NEW__":
             QMessageBox.warning(self, "Ошибка", "Выберите судью")
             return
         position = self.position_combo.currentText()
@@ -38533,47 +38545,56 @@ class GskManagementDialog(QDialog):
             QMessageBox.warning(self, "Ошибка", "Выберите должность")
             return
 
-        # Проверяем, не добавлен ли уже этот судья
+        ref = Referee.get_or_none(Referee.id == ref_id)
+        if not ref:
+            QMessageBox.warning(self, "Ошибка", "Судья не найден в базе")
+            return
+
+        # Проверка на дубликат
         for item in self.members_data:
             if item['ref_id'] == ref_id:
                 QMessageBox.warning(self, "Ошибка", "Этот судья уже добавлен")
                 return
-        # Также проверяем, не является ли он главным судьёй или секретарём
-        if self.main_referee and self.main_referee['family'] == Referee.get_by_id(ref_id).family:
-            QMessageBox.warning(self, "Ошибка", "Этот судья уже является главным судьёй")
-            return
-        if self.main_secretary and self.main_secretary['family'] == Referee.get_by_id(ref_id).family:
-            QMessageBox.warning(self, "Ошибка", "Этот судья уже является главным секретарём")
-            return
 
-        ref = Referee.get_by_id(ref_id)
+        # Нельзя добавить главного судью / секретаря
+        for role, parsed in (("главным судьёй", self.main_referee),
+                            ("главным секретарём", self.main_secretary)):
+            if parsed and parsed['family'] == ref.family:
+                QMessageBox.warning(
+                    self, "Ошибка",
+                    f"Этот судья уже является {role}")
+                return
+
         self.members_data.append({
-            'id': None,  # новый, ещё не сохранён
-            'ref_id': ref_id,
+            'id': None,
+            'ref_id': ref.id,
             'family': ref.family,
             'city': ref.city or '',
             'category': ref.category,
-            'position': position
+            'position': position,
         })
         self.refresh_table()
 
     def delete_member(self, row):
-        """Удаляет члена ГСК из списка (не из БД до сохранения)"""
+        """Удаляет члена ГСК из списка (не из БД до сохранения)."""
         item = self.table.item(row, 0)
         record_id = item.data(Qt.UserRole) if item else None
+
         if record_id:
-            # Удаляем из self.members_data
             for idx, m in enumerate(self.members_data):
                 if m['id'] == record_id:
                     del self.members_data[idx]
                     break
         else:
-            # Если это ещё не сохранённая запись, удаляем по ref_id
+            # новый (ещё не сохранённый) — удаляем по family
             family = self.table.item(row, 1).text()
+            # отрезаем «/Город», если есть
+            family = family.split("/", 1)[0].strip()
             for idx, m in enumerate(self.members_data):
                 if m['family'] == family and m['id'] is None:
                     del self.members_data[idx]
                     break
+
         self.refresh_table()
 
     def save_changes(self):
