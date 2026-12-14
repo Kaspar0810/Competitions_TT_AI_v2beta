@@ -33,6 +33,7 @@ from reportlab.lib.units import mm, cm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.styles import ParagraphStyle as PS
+from reportlab.lib.enums import TA_CENTER
 
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import Color, black, blue
@@ -36432,15 +36433,9 @@ class MainWindow(QMainWindow):
         sex_label = sex_label_map.get(sex.lower(), sex)
 
         return groups, len(groups), mesta_exit, sex_label
-
+# ==============
     def _generate_draw_list_pdf(self, system_id, stage_name):
-        from reportlab.lib.pagesizes import A4, landscape
-        from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
-                                        Paragraph, Spacer)
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import mm
-        from reportlab.lib import colors
-        from reportlab.lib.enums import TA_CENTER
+        
         from xml.sax.saxutils import escape
         import os, re
 
@@ -36462,25 +36457,134 @@ class MainWindow(QMainWindow):
             )
             return
 
-        sorted_group_names = sorted(groups.keys(), key=self._group_num_from_name)
+        if mesta_exit < 1:
+            QMessageBox.warning(
+                self, "Подозрительные данные",
+                f"В System.mesta_exit = {mesta_exit}. Нет выходящих мест."
+            )
+            return
 
-        # Сквозной счётчик регионов (в порядке вывода: группа 1..N, место 1..M)
-        region_counters = {}
-        for gname in sorted_group_names:
-            for place in sorted(groups[gname].keys()):
-                info = groups[gname][place]
-                region = info["region"]
-                cnt = region_counters.get(region, 0) + 1
-                region_counters[region] = cnt
-                info["region_count"] = cnt
+        # ═══════════════════════════════════════════════════════════════════
+        # РЕАЛЬНЫЕ МЕСТА ВЫХОДА ИЗ ПРЕДЫДУЩЕГО ЭТАПА
+        # ═══════════════════════════════════════════════════════════════════
+        place_stage = None
+        stage_exit_for_label = None
+        try:
+            rp = self.real_place_for_final(stage_name)
+            if rp:
+                place_stage = rp.get('place_stage')
+                stage_exit_for_label = rp.get('stage_exit')
+        except Exception as _e:
+            print(f"_generate_draw_list_pdf: real_place_for_final: {_e}")
+
+
+        def real_place_of(ordinal):
+            if place_stage and 1 <= ordinal <= len(place_stage):
+                return place_stage[ordinal - 1]
+            return ordinal
+
+
+        # ═══════════════════════════════════════════════════════════════════
+        # СОРТИРОВКА
+        # ═══════════════════════════════════════════════════════════════════
+        def _rating_of(info):
+            if not info:
+                return 0
+            for key in ("rating", "rank", "r_list", "r_sum"):
+                if key in info and info[key] is not None:
+                    try:
+                        return int(info[key])
+                    except (TypeError, ValueError):
+                        return 0
+            return 0
+
+
+        def _ensure_rating(info):
+            if not info:
+                return
+            for k in ("rating", "rank", "r_list", "r_sum"):
+                if k in info and info[k] is not None:
+                    return
+            pid = info.get("player_id") or info.get("id")
+            if pid:
+                try:
+                    ch = Choice.get_or_none(
+                        (Choice.title_id == self.current_title_id) &
+                        (Choice.player_choice_id == pid)
+                    )
+                    if ch and ch.rank is not None:
+                        info["rating"] = ch.rank
+                        return
+                    pl = Player.get_or_none(Player.id == pid)
+                    if pl and pl.rank is not None:
+                        info["rating"] = pl.rank
+                        return
+                except Exception:
+                    pass
+            name = info.get("name") or info.get("family")
+            if name:
+                try:
+                    ch = Choice.get_or_none(
+                        (Choice.title_id == self.current_title_id) &
+                        (Choice.family == name)
+                    )
+                    if ch and ch.rank is not None:
+                        info["rating"] = ch.rank
+                        return
+                    first = str(name).split()[0] if str(name).split() else name
+                    ch = Choice.get_or_none(
+                        (Choice.title_id == self.current_title_id) &
+                        (Choice.family.contains(first))
+                    )
+                    if ch and ch.rank is not None:
+                        info["rating"] = ch.rank
+                        return
+                except Exception:
+                    pass
+
+
+        for gname, places_dict in groups.items():
+            for place, info in places_dict.items():
+                _ensure_rating(info)
+
+
+        is_first_final = True
+        try:
+            m_fin = re.match(r'^\s*(\d+)\s*-?\s*й?\s*финал', stage_name, re.IGNORECASE)
+            if m_fin:
+                is_first_final = (int(m_fin.group(1)) == 1)
+        except Exception:
+            pass
+
+        if is_first_final:
+            sorted_group_names = sorted(
+                groups.keys(),
+                key=self._group_num_from_name,
+                reverse=False
+            )
+        else:
+            def _group_max_rating(gname):
+                vals = [_rating_of(p) for p in groups[gname].values() if p]
+                return max(vals) if vals else 0
+
+            sorted_group_names = sorted(
+                groups.keys(),
+                key=_group_max_rating,
+                reverse=True
+            )
+            if len(groups) == 1:
+                gname = sorted_group_names[0]
+                old = groups[gname]
+                new_order = sorted(old.keys(), key=lambda p: -_rating_of(old[p]))
+                groups[gname] = {i: old[p] for i, p in enumerate(new_order, start=1)}
 
         places = list(range(1, mesta_exit + 1))
-        max_place_num = mesta_exit
 
-        # Ориентация: ≤8 групп → альбомная, иначе книжная
-        page_size = landscape(A4) if num_groups <= 8 else A4
-        two_columns = (num_groups >= 16 and mesta_exit >= 2)
-        compact = two_columns or num_groups >= 16
+        # ═══════════════════════════════════════════════════════════════════
+        # ОРИЕНТАЦИЯ: ≤2 мест — A4, ≥3 — landscape
+        # ═══════════════════════════════════════════════════════════════════
+        page_size = A4 if mesta_exit <= 2 else landscape(A4)
+        compact = (mesta_exit >= 2)
 
         # ---------- Метаданные ----------
         title = Title.get_or_none(Title.id == self.current_title_id)
@@ -36508,24 +36612,37 @@ class MainWindow(QMainWindow):
         else:
             cell_font, name_font, region_font, place_font, header_font = 10, 10.5, 8.5, 10, 10
 
-        title_style = ParagraphStyle("T", parent=styles["Heading1"], alignment=TA_CENTER,
-                                    fontName="DejaVuSerif-Bold",
-                                    fontSize=12 if compact else 14,
-                                    leading=14 if compact else 16)
-        sub_style = ParagraphStyle("S", parent=styles["Normal"], alignment=TA_CENTER,
-                                fontName="DejaVuSerif",
-                                fontSize=9 if compact else 11,
-                                leading=11 if compact else 13)
-        cell_style = ParagraphStyle("C", parent=styles["Normal"], fontName="DejaVuSerif",
-                                    fontSize=cell_font, leading=cell_font + 0.5)
+        title_style = ParagraphStyle(
+            "T", parent=styles["Heading1"], alignment=TA_CENTER,
+            fontName="DejaVuSerif-Bold",
+            fontSize=12 if compact else 14,
+            leading=14 if compact else 16,
+        )
+        sub_style = ParagraphStyle(
+            "S", parent=styles["Normal"], alignment=TA_CENTER,
+            fontName="DejaVuSerif",
+            fontSize=9 if compact else 11,
+            leading=11 if compact else 13,
+        )
+        cell_style = ParagraphStyle(
+            "C", parent=styles["Normal"], fontName="DejaVuSerif",
+            fontSize=cell_font, leading=cell_font + 0.5,
+        )
         place_style = ParagraphStyle("P", parent=cell_style, alignment=TA_CENTER)
-        name_cell_style = ParagraphStyle("N", parent=cell_style,
-                                        fontSize=name_font, leading=name_font + 0.5)
-        region_cell_style = ParagraphStyle("R", parent=cell_style,
-                                        fontSize=region_font, leading=region_font + 0.5,
-                                        textColor=colors.HexColor("#555555"))
-        header_style = ParagraphStyle("H", parent=cell_style, fontName="DejaVuSerif-Bold",
-                                    fontSize=header_font, alignment=TA_CENTER)
+        name_cell_style = ParagraphStyle(
+            "N", parent=cell_style,
+            fontSize=name_font, leading=name_font + 0.5,
+        )
+        region_cell_style = ParagraphStyle(
+            "R", parent=cell_style,
+            fontSize=region_font, leading=region_font + 0.5,
+            textColor=colors.HexColor("#555555"),
+        )
+        header_style = ParagraphStyle(
+            "H", parent=cell_style, fontName="DejaVuSerif-Bold",
+            fontSize=header_font, alignment=TA_CENTER,
+        )
+
 
         def make_player_cell(info):
             if not info:
@@ -36542,88 +36659,198 @@ class MainWindow(QMainWindow):
             ]))
             return cell
 
-        def make_group_cells(gname):
-            cells = [Paragraph(str(self._group_num_from_name(gname)), place_style)]
-            for place in places:
-                info = groups.get(gname, {}).get(place)
-                if info:
-                    cells.append(Paragraph(str(place), place_style))
-                    cells.append(make_player_cell(info))
-                    cells.append(Paragraph(str(info["region_count"]), place_style))
-                else:
-                    cells.extend([Paragraph("", cell_style)] * 3)
-            return cells
 
-        def make_empty_cells():
-            return [Paragraph("", cell_style)] * (1 + 3 * len(places))
+        # ═══════════════════════════════════════════════════════════════════
+        # ЗАГОЛОВОК ЭТАПА-ИСТОЧНИКА
+        # ═══════════════════════════════════════════════════════════════════
+        source_label = "—"
+        _src_raw = stage_exit_for_label
+        if not _src_raw:
+            try:
+                _sys = System.get_or_none(System.id == system_id)
+                if _sys and _sys.stage_exit:
+                    _src_raw = _sys.stage_exit
+            except Exception:
+                pass
 
-        # Заголовки
-        if len(places) == 1:
-            header_rows = [[
-                Paragraph("Группа", header_style),
-                Paragraph("Место",  header_style),
-                Paragraph("Игрок",  header_style),
-                Paragraph("КР",     header_style),
-            ]]
-        else:
-            h1 = [Paragraph("Группа", header_style)]
-            h2 = [Paragraph("", header_style)]
-            for place in places:
-                h1.extend([Paragraph(f"Место {place}", header_style),
-                        Paragraph("", header_style),
-                        Paragraph("", header_style)])
-                h2.extend([Paragraph("№", header_style),
-                        Paragraph("Игрок", header_style),
-                        Paragraph("КР", header_style)])
-            header_rows = [h1, h2]
+        if _src_raw:
+            _src = str(_src_raw).strip().lower()
+            if _src == "квалификация":
+                source_label = "Квал."
+            elif "1-й полуфинал" in _src or "1 полуфинал" in _src:
+                source_label = "1 ПФ"
+            elif "2-й полуфинал" in _src or "2 полуфинал" in _src:
+                source_label = "2 ПФ"
+            elif "3-й полуфинал" in _src or "3 полуфинал" in _src:
+                source_label = "3 ПФ"
+            elif "1-й финал" in _src or "1 финал" in _src:
+                source_label = "1 Ф"
+            else:
+                source_label = str(_src_raw).strip()[:10]
 
-        # Таблица
+
+        # ---------- Ширины ----------
         page_w = page_size[0] - 16 * mm
 
+
         def safe_widths(avail, n_places):
-            grp_w = max(avail * 0.10, 6 * mm)
-            place_w = max(avail * 0.06, 3 * mm)
-            kr_w = max(avail * 0.08, 3 * mm)
-            leftover = avail - grp_w - n_places * (place_w + kr_w)
+            """Распределение ширин колонок.
+
+            Столбец «Этап» (place_w) увеличен за счёт «Игрок» (player_w),
+            чтобы «Квал.», «1 ПФ», «2 ПФ» помещались без переноса.
+            """
+            # группа — компактная
+            grp_w    = max(avail * 0.07, 5 * mm)
+
+            # этап — шире: хватает на «Квал.» / «1 ПФ» / «2 ПФ»
+            # минимум 9 мм; если ширина позволяет — 12% от блока
+            place_w  = max(avail * 0.12, 9 * mm)
+
+            # рейтинг — компактный
+            rating_w = max(avail * 0.08, 4 * mm)
+
+            # остаток — игроку
+            leftover = avail - grp_w - n_places * (place_w + rating_w)
             player_w = leftover / n_places if n_places else avail * 0.4
             player_w = max(player_w, 8 * mm)
-            return grp_w, place_w, player_w, kr_w
+            return grp_w, place_w, player_w, rating_w
 
-        if two_columns:
-            half = (num_groups + 1) // 2
-            left, right = sorted_group_names[:half], sorted_group_names[half:]
-            max_rows = max(len(left), len(right))
+
+        # ═══════════════════════════════════════════════════════════════════
+        # РАСКЛАДКА
+        #   mesta_exit == 1  →  1 блок: все группы × место 1
+        #   mesta_exit == 2  →  2 БЛОКА по месту: каждый блок = ВСЕ группы
+        #                       (лево — место 1, право — место 2)
+        #   mesta_exit >= 3  →  1 блок: все группы × все места (landscape)
+        # ═══════════════════════════════════════════════════════════════════
+        if mesta_exit == 1:
+            header_row = [
+                Paragraph("Группа", header_style),
+                Paragraph(source_label, header_style),
+                Paragraph("Игрок", header_style),
+                Paragraph("Рейтинг", header_style),
+            ]
+            data = [header_row]
+
+            for gname in sorted_group_names:
+                grp_num = str(self._group_num_from_name(gname))
+                info = groups.get(gname, {}).get(1)
+                if info:
+                    data.append([
+                        Paragraph(grp_num, place_style),
+                        Paragraph(str(real_place_of(1)), place_style),
+                        make_player_cell(info),
+                        Paragraph(str(_rating_of(info)), place_style),
+                    ])
+                else:
+                    data.append(
+                        [Paragraph(grp_num, place_style)]
+                        + [Paragraph("", cell_style)] * 3
+                    )
+
+            grp_w, place_w, player_w, rating_w = safe_widths(page_w, 1)
+            col_widths = [grp_w, place_w, player_w, rating_w]
+            repeat_rows = 1
+
+        elif mesta_exit == 2:
+            # ═══ ДВА БЛОКА ПО МЕСТУ (все группы в каждом) ═══
             sep = [Paragraph("", cell_style)]
-            data = [hrow + sep + hrow for hrow in header_rows]
-            for idx in range(max_rows):
-                lc = make_group_cells(left[idx]) if idx < len(left) else make_empty_cells()
-                rc = make_group_cells(right[idx]) if idx < len(right) else make_empty_cells()
-                data.append(lc + sep + rc)
+            header_block = [
+                Paragraph("Гр.", header_style),
+                Paragraph(source_label, header_style),
+                Paragraph("Игрок", header_style),
+                Paragraph("R", header_style),
+            ]
+            data = [header_block + sep + header_block]
+
+            for gname in sorted_group_names:
+                grp_num = str(self._group_num_from_name(gname))
+
+                # Левая колонка: место 1
+                info1 = groups.get(gname, {}).get(1)
+                if info1:
+                    left = [
+                        Paragraph(grp_num, place_style),
+                        Paragraph(str(real_place_of(1)), place_style),
+                        make_player_cell(info1),
+                        Paragraph(str(_rating_of(info1)), place_style),
+                    ]
+                else:
+                    left = (
+                        [Paragraph(grp_num, place_style)]
+                        + [Paragraph("", cell_style)] * 3
+                    )
+
+                # Правая колонка: место 2
+                info2 = groups.get(gname, {}).get(2)
+                if info2:
+                    right = [
+                        Paragraph(grp_num, place_style),
+                        Paragraph(str(real_place_of(2)), place_style),
+                        make_player_cell(info2),
+                        Paragraph(str(_rating_of(info2)), place_style),
+                    ]
+                else:
+                    right = (
+                        [Paragraph(grp_num, place_style)]
+                        + [Paragraph("", cell_style)] * 3
+                    )
+
+                data.append(left + sep + right)
 
             sep_w = 3 * mm
-            grp_w, place_w, player_w, kr_w = safe_widths((page_w - sep_w) / 2, max_place_num)
-            col_widths = []
-            for side in range(2):
-                col_widths.append(grp_w)
-                for _ in range(max_place_num):
-                    col_widths.extend([place_w, player_w, kr_w])
-                if side == 0:
-                    col_widths.append(sep_w)
-            n_side = 1 + 3 * max_place_num
-        else:
-            data = list(header_rows)
-            for gname in sorted_group_names:
-                data.append(make_group_cells(gname))
-            grp_w, place_w, player_w, kr_w = safe_widths(page_w, max_place_num)
-            col_widths = [grp_w]
-            for _ in range(max_place_num):
-                col_widths.extend([place_w, player_w, kr_w])
+            grp_w, place_w, player_w, rating_w = safe_widths((page_w - sep_w) / 2, 1)
+            col_widths = [
+                grp_w, place_w, player_w, rating_w,
+                sep_w,
+                grp_w, place_w, player_w, rating_w,
+            ]
+            repeat_rows = 1
 
-        table = Table(data, colWidths=col_widths, repeatRows=len(header_rows))
+        else:
+            # mesta_exit >= 3 — landscape, все места в одной строке
+            h1 = [Paragraph("Гр.", header_style)]
+            h2 = [Paragraph("", header_style)]
+            for _ in places:
+                h1.extend([
+                    Paragraph(source_label, header_style),
+                    Paragraph("", header_style),
+                    Paragraph("", header_style),
+                ])
+                h2.extend([
+                    Paragraph("№", header_style),
+                    Paragraph("Игрок", header_style),
+                    Paragraph("R", header_style),
+                ])
+            data = [h1, h2]
+
+            for gname in sorted_group_names:
+                grp_num = str(self._group_num_from_name(gname))
+                row_cells = [Paragraph(grp_num, place_style)]
+                for place in places:
+                    info = groups.get(gname, {}).get(place)
+                    if info:
+                        row_cells.extend([
+                            Paragraph(str(real_place_of(place)), place_style),
+                            make_player_cell(info),
+                            Paragraph(str(_rating_of(info)), place_style),
+                        ])
+                    else:
+                        row_cells.extend([Paragraph("", cell_style)] * 3)
+                data.append(row_cells)
+
+            grp_w, place_w, player_w, rating_w = safe_widths(page_w, mesta_exit)
+            col_widths = [grp_w]
+            for _ in range(mesta_exit):
+                col_widths.extend([place_w, player_w, rating_w])
+            repeat_rows = 2
+
+        # ---------- Таблица ----------
+        table = Table(data, colWidths=col_widths, repeatRows=repeat_rows)
         tstyle = [
             ("FONTNAME", (0, 0), (-1, -1), "DejaVuSerif"),
             ("FONTSIZE", (0, 0), (-1, -1), cell_font),
-            ("BACKGROUND", (0, 0), (-1, len(header_rows) - 1), colors.HexColor("#E8E8E8")),
+            ("BACKGROUND", (0, 0), (-1, repeat_rows - 1), colors.HexColor("#E8E8E8")),
             ("ALIGN", (0, 0), (-1, -1), "CENTER"),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("GRID", (0, 0), (-1, -1), 0.3, colors.black),
@@ -36632,19 +36859,15 @@ class MainWindow(QMainWindow):
             ("LEFTPADDING", (0, 0), (-1, -1), 1),
             ("RIGHTPADDING", (0, 0), (-1, -1), 1),
         ]
-        if len(places) > 1:
+
+        if mesta_exit >= 3:
+            # SPAN только для multi-row header (mesta_exit >= 3)
             tstyle.append(("SPAN", (0, 0), (0, 1)))
-            if two_columns:
-                for side_start in (0, n_side + 1):
-                    col = side_start + 1
-                    for _ in places:
-                        tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
-                        col += 3
-            else:
-                col = 1
-                for _ in places:
-                    tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
-                    col += 3
+            col = 1
+            for _ in places:
+                tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
+                col += 3
+
         table.setStyle(TableStyle(tstyle))
 
         story = [
@@ -36666,6 +36889,411 @@ class MainWindow(QMainWindow):
             else:
                 os.system(f'open "{filename}"')
 
+    # def _generate_draw_list_pdf(self, system_id, stage_name):
+    #     # from reportlab.lib.pagesizes import A4, landscape
+    #     # from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
+    #                                     # Paragraph, Spacer)
+    #     # from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    #     # from reportlab.lib.units import mm
+    #     # from reportlab.lib import colors
+    #     # from reportlab.lib.enums import TA_CENTER
+    #     from xml.sax.saxutils import escape
+    #     import os, re
+
+    #     # ---------- Данные ----------
+    #     groups, num_groups, mesta_exit, sex_label = self._fetch_final_draw_data(system_id)
+    #     if not groups:
+    #         QMessageBox.warning(
+    #             self, "Ошибка",
+    #             "Нет игроков, прошедших в финал из указанного этапа.\n"
+    #             "Проверьте: заполнены ли места (mesto_*) и stage_exit в System."
+    #         )
+    #         return
+
+    #     if mesta_exit > 8:
+    #         QMessageBox.warning(
+    #             self, "Подозрительные данные",
+    #             f"В System.mesta_exit = {mesta_exit}. Это аномально для финала.\n"
+    #             f"Проверьте этап в БД."
+    #         )
+    #         return
+
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     # РЕАЛЬНЫЕ МЕСТА ВЫХОДА ИЗ ПРЕДЫДУЩЕГО ЭТАПА
+    #     #   real_place_for_final(stage_name) → {'stage_exit': …, 'place_stage': […]}
+    #     #   Например, 2-й финал, выходящий из 1-го финала местами 3-6 →
+    #     #   place_stage = [3, 4, 5, 6].
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     place_stage = None
+    #     stage_exit_for_label = None
+    #     try:
+    #         rp = self.real_place_for_final(stage_name)
+    #         if rp:
+    #             place_stage = rp.get('place_stage')
+    #             stage_exit_for_label = rp.get('stage_exit')
+    #     except Exception as _e:
+    #         print(f"_generate_draw_list_pdf: real_place_for_final: {_e}")
+
+
+    #     def real_place_of(ordinal):
+    #         """Порядковый (1..mesta_exit) → реальное место из этапа-источника."""
+    #         if place_stage and 1 <= ordinal <= len(place_stage):
+    #             return place_stage[ordinal - 1]
+    #         return ordinal
+
+
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     # СОРТИРОВКА
+    #     #   • 1-й финал   → по убыванию номера группы
+    #     #   • 2-й финал + → по убыванию рейтинга
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     def _rating_of(info):
+    #         """Рейтинг игрока из info-словаря; fallback — 0."""
+    #         if not info:
+    #             return 0
+    #         for key in ("rating", "rank", "r_list", "r_sum"):
+    #             if key in info and info[key] is not None:
+    #                 try:
+    #                     return int(info[key])
+    #                 except (TypeError, ValueError):
+    #                     return 0
+    #         return 0
+
+
+    #     # ─── Обогащение info рейтингом (если _fetch_final_draw_data не положил) ───
+    #     def _ensure_rating(info):
+    #         if not info:
+    #             return
+    #         for k in ("rating", "rank", "r_list", "r_sum"):
+    #             if k in info and info[k] is not None:
+    #                 return
+    #         # по player_id
+    #         pid = info.get("player_id") or info.get("id")
+    #         if pid:
+    #             try:
+    #                 ch = Choice.get_or_none(
+    #                     (Choice.title_id == self.current_title_id) &
+    #                     (Choice.player_choice_id == pid)
+    #                 )
+    #                 if ch and ch.rank is not None:
+    #                     info["rating"] = ch.rank
+    #                     return
+    #                 pl = Player.get_or_none(Player.id == pid)
+    #                 if pl and pl.rank is not None:
+    #                     info["rating"] = pl.rank
+    #                     return
+    #             except Exception:
+    #                 pass
+    #         # по имени
+    #         name = info.get("name") or info.get("family")
+    #         if name:
+    #             try:
+    #                 ch = Choice.get_or_none(
+    #                     (Choice.title_id == self.current_title_id) &
+    #                     (Choice.family == name)
+    #                 )
+    #                 if ch and ch.rank is not None:
+    #                     info["rating"] = ch.rank
+    #                     return
+    #                 # сокращённое имя → contains по фамилии
+    #                 first = str(name).split()[0] if str(name).split() else name
+    #                 ch = Choice.get_or_none(
+    #                     (Choice.title_id == self.current_title_id) &
+    #                     (Choice.family.contains(first))
+    #                 )
+    #                 if ch and ch.rank is not None:
+    #                     info["rating"] = ch.rank
+    #                     return
+    #             except Exception:
+    #                 pass
+
+
+    #     for gname, places_dict in groups.items():
+    #         for place, info in places_dict.items():
+    #             _ensure_rating(info)
+
+
+    #     is_first_final = True
+    #     try:
+    #         m_fin = re.match(r'^\s*(\d+)\s*-?\s*й?\s*финал', stage_name, re.IGNORECASE)
+    #         if m_fin:
+    #             is_first_final = (int(m_fin.group(1)) == 1)
+    #     except Exception:
+    #         pass
+
+    #     if is_first_final:
+    #         sorted_group_names = sorted(
+    #             groups.keys(),
+    #             key=self._group_num_from_name,
+    #             reverse=False
+    #         )
+    #     else:
+    #         def _group_max_rating(gname):
+    #             vals = [_rating_of(p) for p in groups[gname].values() if p]
+    #             return max(vals) if vals else 0
+
+    #         sorted_group_names = sorted(
+    #             groups.keys(),
+    #             key=_group_max_rating,
+    #             reverse=True
+    #         )
+    #         # одна группа (типично для 2-го+ финала) — пересортировать места по рейтингу
+    #         if len(groups) == 1:
+    #             gname = sorted_group_names[0]
+    #             old = groups[gname]
+    #             new_order = sorted(old.keys(), key=lambda p: -_rating_of(old[p]))
+    #             groups[gname] = {i: old[p] for i, p in enumerate(new_order, start=1)}
+
+    #     places = list(range(1, mesta_exit + 1))
+    #     max_place_num = mesta_exit
+
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     # ОРИЕНТАЦИЯ
+    #     #   mesta_exit ≤ 2  →  книжная (A4)
+    #     #   mesta_exit ≥ 3  →  альбомная (landscape A4)
+    #     #   two_columns — только при 2 выходящих местах
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     page_size = A4 if mesta_exit <= 2 else landscape(A4)
+    #     two_columns = (mesta_exit == 2)
+    #     compact = two_columns or mesta_exit >= 3
+
+    #     # ---------- Метаданные ----------
+    #     title = Title.get_or_none(Title.id == self.current_title_id)
+    #     comp_name = title.name if title else ""
+
+    #     # ---------- Файл ----------
+    #     pdf_dir = "runners"
+    #     if not os.path.exists(pdf_dir):
+    #         os.makedirs(pdf_dir)
+    #     short = (getattr(title, "short_name_comp", None) or comp_name or "tour")
+    #     clean_name = re.sub(r'[\\/*?:"<>|]', "", str(short))[:50]
+    #     clean_stage = re.sub(r'[\\/*?:"<>|]', "", stage_name)[:40]
+    #     filename = os.path.join(pdf_dir, f"{clean_name}_draw_{clean_stage}.pdf")
+
+    #     doc = SimpleDocTemplate(
+    #         filename, pagesize=page_size,
+    #         leftMargin=8 * mm, rightMargin=8 * mm,
+    #         topMargin=8 * mm, bottomMargin=8 * mm,
+    #     )
+
+    #     # ---------- Стили ----------
+    #     styles = getSampleStyleSheet()
+    #     if compact:
+    #         cell_font, name_font, region_font, place_font, header_font = 8.5, 8.5, 7.5, 8.5, 8.5
+    #     else:
+    #         cell_font, name_font, region_font, place_font, header_font = 10, 10.5, 8.5, 10, 10
+
+    #     title_style = ParagraphStyle(
+    #         "T", parent=styles["Heading1"], alignment=TA_CENTER,
+    #         fontName="DejaVuSerif-Bold",
+    #         fontSize=12 if compact else 14,
+    #         leading=14 if compact else 16,
+    #     )
+    #     sub_style = ParagraphStyle(
+    #         "S", parent=styles["Normal"], alignment=TA_CENTER,
+    #         fontName="DejaVuSerif",
+    #         fontSize=9 if compact else 11,
+    #         leading=11 if compact else 13,
+    #     )
+    #     cell_style = ParagraphStyle(
+    #         "C", parent=styles["Normal"], fontName="DejaVuSerif",
+    #         fontSize=cell_font, leading=cell_font + 0.5,
+    #     )
+    #     place_style = ParagraphStyle("P", parent=cell_style, alignment=TA_CENTER)
+    #     name_cell_style = ParagraphStyle(
+    #         "N", parent=cell_style,
+    #         fontSize=name_font, leading=name_font + 0.5,
+    #     )
+    #     region_cell_style = ParagraphStyle(
+    #         "R", parent=cell_style,
+    #         fontSize=region_font, leading=region_font + 0.5,
+    #         textColor=colors.HexColor("#555555"),
+    #     )
+    #     header_style = ParagraphStyle(
+    #         "H", parent=cell_style, fontName="DejaVuSerif-Bold",
+    #         fontSize=header_font, alignment=TA_CENTER,
+    #     )
+
+
+    #     def make_player_cell(info):
+    #         if not info:
+    #             return Paragraph("", cell_style)
+    #         name_p = Paragraph(escape(info["name"]), name_cell_style)
+    #         region_p = Paragraph(escape(info["region"]), region_cell_style)
+    #         cell = Table([[name_p], [region_p]], colWidths=[None])
+    #         cell.setStyle(TableStyle([
+    #             ("LEFTPADDING", (0, 0), (-1, -1), 0),
+    #             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+    #             ("TOPPADDING", (0, 0), (-1, -1), 0),
+    #             ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    #             ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    #         ]))
+    #         return cell
+
+
+    #     def make_group_cells(gname):
+    #         cells = [Paragraph(str(self._group_num_from_name(gname)), place_style)]
+    #         for place in places:
+    #             info = groups.get(gname, {}).get(place)
+    #             if info:
+    #                 cells.append(Paragraph(str(real_place_of(place)), place_style))
+    #                 cells.append(make_player_cell(info))
+    #                 cells.append(Paragraph(str(_rating_of(info)), place_style))
+    #             else:
+    #                 cells.extend([Paragraph("", cell_style)] * 3)
+    #         return cells
+
+
+    #     def make_empty_cells():
+    #         return [Paragraph("", cell_style)] * (1 + 3 * len(places))
+
+
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     # ЗАГОЛОВОК: этап-источник (Квал. / 1 ПФ / 2 ПФ / 1 Ф / 2 Ф …)
+    #     # ═══════════════════════════════════════════════════════════════════
+    #     source_label = "—"
+    #     _src_raw = stage_exit_for_label
+    #     if not _src_raw:
+    #         try:
+    #             _sys = System.get_or_none(System.id == system_id)
+    #             if _sys and _sys.stage_exit:
+    #                 _src_raw = _sys.stage_exit
+    #         except Exception:
+    #             pass
+
+    #     if _src_raw:
+    #         _src = str(_src_raw).strip().lower()
+    #         if _src == "квалификация":
+    #             source_label = "Квал."
+    #         elif "1-й полуфинал" in _src or "1 полуфинал" in _src:
+    #             source_label = "1 ПФ"
+    #         elif "2-й полуфинал" in _src or "2 полуфинал" in _src:
+    #             source_label = "2 ПФ"
+    #         # elif "3-й полуфинал" in _src or "3 полуфинал" in _src:
+    #         #     source_label = "3 ПФ"
+    #         # elif "1-й финал" in _src or "1 финал" in _src:
+    #         #     source_label = "1 Ф"
+    #         # elif "2-й финал" in _src or "2 финал" in _src:
+    #         #     source_label = "2 Ф"
+    #         # elif "3-й финал" in _src or "3 финал" in _src:
+    #         #     source_label = "3 Ф"
+    #         # elif "4-й финал" in _src or "4 финал" in _src:
+    #         #     source_label = "4 Ф"
+    #         else:
+    #             source_label = str(_src_raw).strip()[:10]
+
+
+    #     # ---------- Заголовки таблицы ----------
+    #     if len(places) == 1:
+    #         header_rows = [[
+    #             Paragraph("Группа",     header_style),
+    #             Paragraph(source_label, header_style),
+    #             Paragraph("Игрок",      header_style),
+    #             Paragraph("Рейтинг",    header_style),
+    #         ]]
+    #     else:
+    #         h1 = [Paragraph("Группа", header_style)]
+    #         h2 = [Paragraph("", header_style)]
+    #         for _ in places:
+    #             h1.extend([Paragraph(source_label, header_style),
+    #                     Paragraph("", header_style),
+    #                     Paragraph("", header_style)])
+    #             h2.extend([Paragraph("№",       header_style),
+    #                     Paragraph("Игрок",   header_style),
+    #                     Paragraph("Рейтинг", header_style)])
+    #         header_rows = [h1, h2]
+
+    #     # ---------- Таблица ----------
+    #     page_w = page_size[0] - 16 * mm
+
+
+    #     def safe_widths(avail, n_places):
+    #         grp_w    = max(avail * 0.10, 6 * mm)
+    #         place_w  = max(avail * 0.06, 3 * mm)
+    #         rating_w = max(avail * 0.10, 4 * mm)
+    #         leftover = avail - grp_w - n_places * (place_w + rating_w)
+    #         player_w = leftover / n_places if n_places else avail * 0.4
+    #         player_w = max(player_w, 8 * mm)
+    #         return grp_w, place_w, player_w, rating_w
+
+
+    #     if two_columns:
+    #         half = (num_groups + 1) // 2
+    #         left, right = sorted_group_names[:half], sorted_group_names[half:]
+    #         max_rows = max(len(left), len(right))
+    #         sep = [Paragraph("", cell_style)]
+    #         data = [hrow + sep + hrow for hrow in header_rows]
+    #         for idx in range(max_rows):
+    #             lc = make_group_cells(left[idx]) if idx < len(left) else make_empty_cells()
+    #             rc = make_group_cells(right[idx]) if idx < len(right) else make_empty_cells()
+    #             data.append(lc + sep + rc)
+
+    #         sep_w = 3 * mm
+    #         grp_w, place_w, player_w, rating_w = safe_widths((page_w - sep_w) / 2, max_place_num)
+    #         col_widths = []
+    #         for side in range(2):
+    #             col_widths.append(grp_w)
+    #             for _ in range(max_place_num):
+    #                 col_widths.extend([place_w, player_w, rating_w])
+    #             if side == 0:
+    #                 col_widths.append(sep_w)
+    #         n_side = 1 + 3 * max_place_num
+    #     else:
+    #         data = list(header_rows)
+    #         for gname in sorted_group_names:
+    #             data.append(make_group_cells(gname))
+    #         grp_w, place_w, player_w, rating_w = safe_widths(page_w, max_place_num)
+    #         col_widths = [grp_w]
+    #         for _ in range(max_place_num):
+    #             col_widths.extend([place_w, player_w, rating_w])
+
+    #     table = Table(data, colWidths=col_widths, repeatRows=len(header_rows))
+    #     tstyle = [
+    #         ("FONTNAME", (0, 0), (-1, -1), "DejaVuSerif"),
+    #         ("FONTSIZE", (0, 0), (-1, -1), cell_font),
+    #         ("BACKGROUND", (0, 0), (-1, len(header_rows) - 1), colors.HexColor("#E8E8E8")),
+    #         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+    #         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    #         ("GRID", (0, 0), (-1, -1), 0.3, colors.black),
+    #         ("TOPPADDING", (0, 0), (-1, -1), 1),
+    #         ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+    #         ("LEFTPADDING", (0, 0), (-1, -1), 1),
+    #         ("RIGHTPADDING", (0, 0), (-1, -1), 1),
+    #     ]
+    #     if len(places) > 1:
+    #         tstyle.append(("SPAN", (0, 0), (0, 1)))
+    #         if two_columns:
+    #             for side_start in (0, n_side + 1):
+    #                 col = side_start + 1
+    #                 for _ in places:
+    #                     tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
+    #                     col += 3
+    #         else:
+    #             col = 1
+    #             for _ in places:
+    #                 tstyle.append(("SPAN", (col, 0), (col + 2, 0)))
+    #                 col += 3
+    #     table.setStyle(TableStyle(tstyle))
+
+    #     story = [
+    #         Paragraph(escape(comp_name or ""), title_style),
+    #         Paragraph(
+    #             f"Список для жеребьевки — {escape(stage_name)} — {escape(sex_label)}",
+    #             sub_style,
+    #         ),
+    #         Spacer(1, 3 * mm),
+    #         table,
+    #     ]
+    #     doc.build(story)
+
+    #     QMessageBox.information(self, "Успех", f"Список сохранён в:\n{filename}")
+    #     if QMessageBox.question(self, "Открыть файл", "Открыть созданный PDF?",
+    #                             QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
+    #         if sys.platform == "win32":
+    #             os.startfile(filename)
+    #         else:
+    #             os.system(f'open "{filename}"')
+# ================================
     def print_draw_list_for_drawing(self):
         """Печать -> Список для жеребьевки (только одиночные разряды)."""
         if not getattr(self, "current_title_id", None):
