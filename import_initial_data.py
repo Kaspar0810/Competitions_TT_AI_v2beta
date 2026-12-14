@@ -316,28 +316,120 @@ class ReferenceDataImportDialog(QDialog):
     # --------------------------------------------------------------
     def _import_regions(self, path):
         df = self._read_table(path)
-        col = self._find_column(
-            df, "субъект", "регион", "region",
-            exclude_keywords=("_id",),
-        )
-        if col is None:
+        id_col    = self._find_column(df, "id", exact=True)
+        name_col  = self._find_column(df, "субъект", "регион", "region",
+                                    exclude_keywords=("_id",))
+        n = 0
+        for _, row in df.iterrows():
+            name = str(row.get(name_col, "")).strip()
+            if not name or name.lower() == "nan":
+                continue
+            raw_id = row.get(id_col) if id_col else None
+            try:
+                src_id = int(float(str(raw_id).strip())) if raw_id is not None else None
+            except (TypeError, ValueError):
+                src_id = None
+
+            if src_id is not None:
+                exists = Region.get_or_none(Region.id == src_id)
+                if exists:
+                    if exists.region != name:
+                        print(f"[_import_regions] id={src_id} занят «{exists.region}», "
+                            f"ожидалось «{name}» — создаём без id")
+                        Region.get_or_create(region=name)
+                        n += 1
+                    continue
+                Region.create(id=src_id, region=name)
+                n += 1
+            else:
+                _, created = Region.get_or_create(region=name)
+                if created:
+                    n += 1
+        return n
+
+    def _import_coaches(self, path):
+        df = self._read_table(path)
+
+        # ─── колонки ───
+        id_col    = self._find_column(df, "id", exact=True)
+        coach_col = self._find_column(df, "тренер", "coach", exclude_keywords=("_id",))
+        if coach_col is None:
             for c in df.columns:
                 cl = str(c).lower().strip().lstrip('\ufeff')
                 if cl != "id" and not cl.endswith("_id"):
-                    col = c
+                    coach_col = c
                     break
-        if col is None:
-            raise ValueError("В файле не найдена колонка с названием региона")
+        if coach_col is None:
+            raise ValueError("В файле тренеров не найдена колонка 'coach'")
 
-        existing = {r.region for r in Region.select(Region.region)}
         n = 0
-        for v in df[col].dropna().astype(str):
-            v = v.strip()
-            if not v or v.lower() == "nan" or v in existing:
+        for _, row in df.iterrows():
+            name = str(row.get(coach_col, "")).strip()
+            if not name or name.lower() == "nan":
                 continue
-            Region.create(region=v)
-            existing.add(v)
-            n += 1
+
+            # id из CSV (если есть)
+            raw_id = row.get(id_col) if id_col else None
+            try:
+                src_id = int(float(str(raw_id).strip())) if raw_id is not None else None
+            except (TypeError, ValueError):
+                src_id = None
+
+            if src_id is not None:
+                # приоритет — точное совпадение по id
+                exists = Coach.get_or_none(Coach.id == src_id)
+                if exists:
+                    if exists.coach != name:
+                        # конфликт: по этому id уже другой тренер
+                        print(f"[_import_coaches] id={src_id} занят "
+                            f"«{exists.coach}», ожидалось «{name}» — создаём без id")
+                        Coach.get_or_create(coach=name)
+                        n += 1
+                    continue
+                # id свободен — создаём с исходным id
+                Coach.create(id=src_id, coach=name)
+                n += 1
+            else:
+                _, created = Coach.get_or_create(coach=name)
+                if created:
+                    n += 1
+        return n
+
+    def _import_patronymics(self, path):
+        df = self._read_table(path)
+        id_col  = self._find_column(df, "id", exact=True)
+        pat_col = self._find_column(df, "отчество", "patronymic", exclude_keywords=("_id",))
+        sex_col = self._find_column(df, "пол", "sex", exclude_keywords=("_id",))
+
+        n = 0
+        for _, row in df.iterrows():
+            pat = str(row.get(pat_col, "")).strip() if pat_col else ""
+            if not pat or pat.lower() == "nan":
+                continue
+            raw_sex = str(row.get(sex_col, "m")).strip().lower() if sex_col else "m"
+            sex = "m" if raw_sex in ("м","муж","m","male") else "w"
+
+            raw_id = row.get(id_col) if id_col else None
+            try:
+                src_id = int(float(str(raw_id).strip())) if raw_id is not None else None
+            except (TypeError, ValueError):
+                src_id = None
+
+            if src_id is not None:
+                exists = Patronymic.get_or_none(Patronymic.id == src_id)
+                if exists:
+                    if exists.patronymic != pat:
+                        print(f"[_import_patronymics] id={src_id} занят "
+                            f"«{exists.patronymic}», ожидалось «{pat}»")
+                        Patronymic.get_or_create(patronymic=pat, sex=sex)
+                        n += 1
+                    continue
+                Patronymic.create(id=src_id, patronymic=pat, sex=sex)
+                n += 1
+            else:
+                _, created = Patronymic.get_or_create(patronymic=pat, sex=sex)
+                if created:
+                    n += 1
         return n
 
     def _import_cities(self, path):
@@ -417,60 +509,6 @@ class ReferenceDataImportDialog(QDialog):
 
         return n
 
-    def _import_coaches(self, path):
-        df = self._read_table(path)
-        col = self._find_column(df, "тренер", "coach")
-        if col is None:
-            for c in df.columns:
-                cl = str(c).lower().strip().lstrip('\ufeff')
-                if cl != "id" and not cl.endswith("_id"):
-                    col = c
-                    break
-
-        existing = {c.coach for c in Coach.select(Coach.coach)}
-        n = 0
-        for v in df[col].dropna().astype(str):
-            v = v.strip()
-            if not v or v in existing:
-                continue
-            Coach.create(coach=v)
-            existing.add(v)
-            n += 1
-        return n
-
-    def _import_patronymics(self, path):
-        df = self._read_table(path)
-
-        pat_col  = self._find_column(df, "отчество", "patronymic",
-                              exclude_keywords=("_id",))
-        sex_col  = self._find_column(df, "пол", "sex",
-                                    exclude_keywords=("_id",))
-        if pat_col is None:
-            for c in df.columns:
-                cl = str(c).lower().strip().lstrip('\ufeff')
-                if cl != "id" and not cl.endswith("_id"):
-                    pat_col = c
-                    break
-
-        n = 0
-        for _, row in df.iterrows():
-            pat = str(row.get(pat_col, "")).strip()
-            if not pat or pat == "nan":
-                continue
-            raw = (str(row.get(sex_col, "m")).strip().lower()
-                   if sex_col else "m")
-            if raw in ("м", "муж", "m", "male"):
-                sex = "m"
-            elif raw in ("ж", "жен", "w", "f", "female"):
-                sex = "w"
-            else:
-                sex = "m"
-            _, created = Patronymic.get_or_create(
-                patronymic=pat, defaults={"sex": sex})
-            if created:
-                n += 1
-        return n
-
     def _import_players_full(self, path):
         df = self._read_table(path)
         cmap = {}
@@ -535,28 +573,21 @@ class ReferenceDataImportDialog(QDialog):
             region = str(row.get(cmap["region"], "")).strip()
             if not city or city == "nan" or not region or region == "nan":
                 continue
-
+#=========================
             razryad = (str(row.get(cmap["razryad"], "")).strip()
                        if "razryad" in cmap else "")
             if razryad == "nan":
                 razryad = ""
 
-            coach_name = (str(row.get(cmap["coach_id"], "")).strip()
-                          if "coach_id" in cmap else "")
-            if coach_name == "nan":
-                coach_name = ""
-#===========
             # ─── отчество: сначала текст, потом FK ───
+            # ─── отчество ───
             patr_name = ""
             if "patronymic" in cmap:
                 pn = str(row.get(cmap["patronymic"], "")).strip()
-                if pn and pn.lower() != "nan":
-                    # защита: отчества не бывают чисто цифровыми
-                    if pn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
-                        print(f"[_import_players_full] {fio}: числовое отчество "
-                            f"'{pn}' в колонке «patronymic» — пропущено")
-                    else:
-                        patr_name = pn
+                if pn and pn.lower() != "nan" and not pn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                    patr_name = pn
+                elif pn and pn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                    print(f"[_import_players_full] {fio}: числовое отчество '{pn}' — пропущено")
 
             patr_id = None
             if patr_name:
@@ -565,7 +596,6 @@ class ReferenceDataImportDialog(QDialog):
                     defaults={"sex": "m" if sex == "man" else "w"})
                 patr_id = p.id
             elif "patronymic_id" in cmap:
-                # берём FK к уже существующей записи Patronymic
                 raw = row.get(cmap["patronymic_id"])
                 try:
                     pid = int(float(str(raw).strip()))
@@ -576,21 +606,23 @@ class ReferenceDataImportDialog(QDialog):
                     if p:
                         patr_id = p.id
 
-            # ─── тренер: сначала текст, потом FK ───
+            if patr_id is None:
+                patr_id = self._get_or_create_empty_patronymic(sex)
+
+
+            # ─── тренер ───
             coach_name = ""
             if "coach" in cmap:
                 cn = str(row.get(cmap["coach"], "")).strip()
-                if cn and cn.lower() != "nan":
-                    if cn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
-                        print(f"[_import_players_full] {fio}: числовой тренер "
-                            f"'{cn}' в колонке «coach» — пропущено")
-                    else:
-                        coach_name = cn
+                if cn and cn.lower() != "nan" and not cn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                    coach_name = cn
+                elif cn and cn.replace(" ", "").replace(".", "").replace("-", "").isdigit():
+                    print(f"[_import_players_full] {fio}: числовой тренер '{cn}' — пропущено")
 
             coach_id = None
             if coach_name:
-                coach_obj, _ = Coach.get_or_create(coach=coach_name)
-                coach_id = coach_obj.id
+                c, _ = Coach.get_or_create(coach=coach_name)
+                coach_id = c.id
             elif "coach_id" in cmap:
                 raw = row.get(cmap["coach_id"])
                 try:
@@ -601,7 +633,22 @@ class ReferenceDataImportDialog(QDialog):
                     c = Coach.get_or_none(Coach.id == cid)
                     if c:
                         coach_id = c.id
-# ================
+
+            if coach_id is None:
+                coach_id = self._get_or_create_empty_coach()
+
+
+            # ─── пол ───
+            sex_raw = (str(row.get(cmap["sex"], "m")).strip().lower()
+                    if "sex" in cmap else "m")
+            if sex_raw in ("м", "муж", "m", "male", "man"):
+                sex = "man"
+            elif sex_raw in ("ж", "жен", "w", "f", "female", "woman"):
+                sex = "woman"
+            else:
+                sex = "man"
+
+         # ─── дубликат? ───
             if Players_full.get_or_none(
                 (Players_full.player == fio) &
                 (Players_full.bday == bday)
@@ -614,6 +661,7 @@ class ReferenceDataImportDialog(QDialog):
                 patronymic_id=patr_id, sex=sex,
             )
             n += 1
+# ================
         return n
     # ─── Обратная совместимость: старое имя класса ───
 InitialDataImportDialog = ReferenceDataImportDialog
