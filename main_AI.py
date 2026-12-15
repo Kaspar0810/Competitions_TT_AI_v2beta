@@ -36351,8 +36351,13 @@ class MainWindow(QMainWindow):
     def _fetch_final_draw_data(self, system_id):
         """Данные для списка жеребьёвки финала из System + Choice.
 
+        Использует реальные места выхода из этапа-источника
+        (см. self.real_place_for_final).
+
         Returns: (groups, num_groups, mesta_exit, sex_label)
-            groups: {group_name: {place: {"name": ..., "region": ..., "region_count": 0}}}
+            groups: {group_name: {place: {"name": ..., "region": ..., "rating": ...}}}
+                place здесь — порядковый номер 1..mesta_exit (для раскладки),
+                а реальное место берётся в _generate_draw_list_pdf через real_place_of().
         """
         system = System.get_or_none(System.id == system_id)
         if not system:
@@ -36364,14 +36369,25 @@ class MainWindow(QMainWindow):
         mesta_exit = max(1, int(system.mesta_exit or 1))
         s_low = stage_exit.lower()
 
-        # Выбор полей Choice по источнику
+        # ─── РЕАЛЬНЫЕ МЕСТА ВЫХОДА ИЗ ИСТОЧНИКА ───
+        #   real_place_for_final вернёт {'stage_exit': …, 'place_stage': […]}
+        #   например, 2-й финал из 1-го финала местами 3–6 → place_stage = [3,4,5,6]
+        real_places = None
+        try:
+            rp = self.real_place_for_final(system.stage)
+            if rp and rp.get('place_stage'):
+                real_places = list(rp['place_stage'])
+        except Exception as e:
+            print(f"_fetch_final_draw_data: real_place_for_final: {e}")
+
+        # Сортируем real_places по возрастанию — для стабильного порядка
+        if real_places:
+            real_places = sorted(real_places)
+
+        # ─── ПОЛЯ CHOICE ПО ИСТОЧНИКУ ───
         if "полуфинал" in s_low:
             group_field, place_field, fallback = "sf_group", "mesto_semi_final", "posev_sf"
-            # 1-й или 2-й полуфинал
-            if "2-й" in s_low or "2й" in s_low or s_low.endswith("2"):
-                semi_num = 2
-            else:
-                semi_num = 1
+            semi_num = 2 if ("2-й" in s_low or "2й" in s_low or s_low.endswith("2")) else 1
             q = Choice.select().where(
                 (Choice.title_id == title_id) &
                 (Choice.sex == sex) &
@@ -36393,6 +36409,13 @@ class MainWindow(QMainWindow):
                 (Choice.group.is_null(False))
             )
 
+        # ─── ИНДЕКСЫ ───
+        # real_place_index: реальное место → порядковый (1..mesta_exit)
+        # Например, real_places=[3,4,5,6] → {3:1, 4:2, 5:3, 6:4}
+        real_place_index = {}
+        if real_places:
+            real_place_index = {rp: i + 1 for i, rp in enumerate(real_places)}
+
         groups = {}
         for ch in q:
             gname = getattr(ch, group_field, None)
@@ -36405,11 +36428,21 @@ class MainWindow(QMainWindow):
             if not place:
                 continue
             place = int(place)
-            # place = 2
-            if place < 1 or place > mesta_exit:
-                continue
 
-            # ФИО (инициалы) — из Player.fio через FK
+            # ─── Определяем порядковый номер (1..mesta_exit) ───
+            if real_place_index:
+                # Используем реальное место
+                if place not in real_place_index:
+                    continue  # место не входит в диапазон выхода
+                ordinal = real_place_index[place]
+            else:
+                # Fallback: если real_place_for_final не дал список —
+                # считаем, что place уже порядковый (1..mesta_exit)
+                if place < 1 or place > mesta_exit:
+                    continue
+                ordinal = place
+
+            # ─── Имя / регион / рейтинг ───
             fio = ch.family or ""
             try:
                 if ch.player_choice and ch.player_choice.fio:
@@ -36418,10 +36451,27 @@ class MainWindow(QMainWindow):
                 pass
 
             region = (ch.region or "").strip()
-            groups.setdefault(gname, {})[place] = {
-                "name": self._shorten_fio(fio),
+
+            # Рейтинг: Choice.rank → Player.rank (fallback)
+            rating = None
+            try:
+                if ch.rank is not None:
+                    rating = int(ch.rank)
+            except Exception:
+                pass
+            if rating is None:
+                try:
+                    if ch.player_choice and ch.player_choice.rank is not None:
+                        rating = int(ch.player_choice.rank)
+                except Exception:
+                    pass
+
+            groups.setdefault(gname, {})[ordinal] = {
+                "name":   self._shorten_fio(fio),
                 "region": region,
-                "region_count": 0,
+                "rating": rating if rating is not None else 0,
+                "player_id": getattr(ch, 'player_choice_id', None),
+                "real_place": place,   # сохраняем реальное место (для отладки)
             }
 
         sex_label_map = {
@@ -36555,29 +36605,48 @@ class MainWindow(QMainWindow):
                 is_first_final = (int(m_fin.group(1)) == 1)
         except Exception:
             pass
-
+#=======
         if is_first_final:
+        # 1-й финал — по убыванию номера группы
             sorted_group_names = sorted(
                 groups.keys(),
                 key=self._group_num_from_name,
-                reverse=False
+                reverse=True
             )
         else:
-            def _group_max_rating(gname):
-                vals = [_rating_of(p) for p in groups[gname].values() if p]
-                return max(vals) if vals else 0
+            # 2-й финал и далее — по убыванию рейтинга игрока,
+            # занявшего НАИМЕНЬШЕЕ место в группе (обычно 1-е).
+            # Игроки со 2-м, 3-м и т. д. местом идут в той же строке,
+            # их номера групп совпадают с левым блоком (не пересортируются).
+            def _first_place_rating(gname):
+                places_dict = groups.get(gname) or {}
+                if not places_dict:
+                    return 0
+                smallest = min(places_dict.keys())          # 1-е место (или первое доступное)
+                return _rating_of(places_dict[smallest])
 
             sorted_group_names = sorted(
                 groups.keys(),
-                key=_group_max_rating,
+                key=_first_place_rating,
                 reverse=True
             )
+
+            # ─── Одна группа (типично для финала): пересортировать места ───
+            # по рейтингу. При этом сохраняем «настоящее место» каждого игрока,
+            # чтобы не сломать колонку «№» (реальное место из этапа-источника).
             if len(groups) == 1:
                 gname = sorted_group_names[0]
                 old = groups[gname]
+
+                # Запоминаем реальное место для каждого info до пересортировки
+                for orig_ord, info in old.items():
+                    if info:
+                        info['_real_place'] = real_place_of(orig_ord)
+
+                # Пересортировка по рейтингу (убывание)
                 new_order = sorted(old.keys(), key=lambda p: -_rating_of(old[p]))
                 groups[gname] = {i: old[p] for i, p in enumerate(new_order, start=1)}
-
+#===============
         places = list(range(1, mesta_exit + 1))
 
         # ═══════════════════════════════════════════════════════════════════
@@ -36738,7 +36807,7 @@ class MainWindow(QMainWindow):
                 if info:
                     data.append([
                         Paragraph(grp_num, place_style),
-                        Paragraph(str(real_place_of(1)), place_style),
+                        Paragraph(str(info.get('_real_place', real_place_of(1))), place_style),
                         make_player_cell(info),
                         Paragraph(str(_rating_of(info)), place_style),
                     ])
@@ -36771,7 +36840,7 @@ class MainWindow(QMainWindow):
                 if info1:
                     left = [
                         Paragraph(grp_num, place_style),
-                        Paragraph(str(real_place_of(1)), place_style),
+                        Paragraph(str(info1.get('_real_place', real_place_of(1))), place_style),
                         make_player_cell(info1),
                         Paragraph(str(_rating_of(info1)), place_style),
                     ]
@@ -36786,7 +36855,7 @@ class MainWindow(QMainWindow):
                 if info2:
                     right = [
                         Paragraph(grp_num, place_style),
-                        Paragraph(str(real_place_of(2)), place_style),
+                        Paragraph(str(info2.get('_real_place', real_place_of(2))), place_style),
                         make_player_cell(info2),
                         Paragraph(str(_rating_of(info2)), place_style),
                     ]
@@ -36831,7 +36900,7 @@ class MainWindow(QMainWindow):
                     info = groups.get(gname, {}).get(place)
                     if info:
                         row_cells.extend([
-                            Paragraph(str(real_place_of(place)), place_style),
+                            Paragraph(str(info.get('_real_place', real_place_of(place))), place_style),
                             make_player_cell(info),
                             Paragraph(str(_rating_of(info)), place_style),
                         ])
