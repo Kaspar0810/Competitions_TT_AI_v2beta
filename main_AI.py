@@ -7031,55 +7031,6 @@ class MainWindow(QMainWindow):
                     show = False
 
             self.schedule_table.setRowHidden(row, not show)
-#====================
-    # def apply_schedule_filters(self):
-    #     """Применяет фильтры по дате, времени и стадии к таблице расписания"""
-    #     if not hasattr(self, 'schedule_table') or self.schedule_table is None:
-    #         return
-        
-    #     # Проверяем наличие фильтров
-    #     date_filter = "Все даты"
-    #     time_filter = "Все время"
-    #     stage_filter = "Все стадии"
-        
-    #     if hasattr(self, 'schedule_date_filter_combo') and self.schedule_date_filter_combo is not None:
-    #         try:
-    #             date_filter = self.schedule_date_filter_combo.currentText()
-    #         except RuntimeError:
-    #             self.schedule_date_filter_combo = None
-        
-    #     if hasattr(self, 'schedule_time_filter_combo') and self.schedule_time_filter_combo is not None:
-    #         try:
-    #             time_filter = self.schedule_time_filter_combo.currentText()
-    #         except RuntimeError:
-    #             self.schedule_time_filter_combo = None
-        
-    #     if hasattr(self, 'schedule_stage_filter_combo') and self.schedule_stage_filter_combo is not None:
-    #         try:
-    #             stage_filter = self.schedule_stage_filter_combo.currentText()
-    #         except RuntimeError:
-    #             self.schedule_stage_filter_combo = None
-
-    #     # ---- ОБНОВЛЯЕМ СПИСОК ДОСТУПНОГО ВРЕМЕНИ ----
-    #     self._update_available_times_for_date(date_filter)
-
-    #     for row in range(self.schedule_table.rowCount()):
-    #         date_item = self.schedule_table.item(row, 4)
-    #         time_item = self.schedule_table.item(row, 5)
-    #         stage_item = self.schedule_table.item(row, 7)
-    #         show = True
-
-    #         if date_filter != "Все даты" and date_item:
-    #             if date_item.text() != date_filter:
-    #                 show = False
-    #         if show and time_filter != "Все время" and time_item:
-    #             if time_item.text() != time_filter:
-    #                 show = False
-    #         if show and stage_filter != "Все стадии" and stage_item:
-    #             if stage_item.text() != stage_filter:
-    #                 show = False
-
-    #         self.schedule_table.setRowHidden(row, not show)
 
     def _update_available_times_for_date(self, date_filter):
         """Обновляет список доступного времени в фильтре на основе выбранной даты"""
@@ -10802,195 +10753,6 @@ class MainWindow(QMainWindow):
 
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Не удалось добавить участника: {str(e)}")
-
-    # def add_player_from_form(self):
-    #     """Добавление участника из формы на вкладке Участники"""
-    #     if not self.current_title_id:
-    #         QMessageBox.warning(self, "Ошибка", "Сначала выберите соревнование из списка")
-    #         return
-
-    #     # Получаем данные из формы
-    #     fio_input = self.fio_edit.text().strip()
-    #     if not fio_input:
-    #         QMessageBox.warning(self, "Ошибка", "Введите ФИО участника")
-    #         return
-        
-    #     patronymic_text = self.patronymic_edit.text().strip()
-    #     city = self.city_edit.text().strip()
-    #     region = self.region_combo.currentText()
-    #     coach_text = self.coach_edit.text().strip()
-    #     rank_text = self.rank_edit.text().strip()
-        
-    #     # Приводим область к виду обл.
-    #     region = self.normalize_region(region)
-
-    #     # Форматируем ФИО
-    #     fio_input =f"{fio_input} {patronymic_text}"
-    #     formatted_fio = self.format_fio_for_display(fio_input)
-    #     self.fio_edit.setText(formatted_fio)
-    #     fio_input = formatted_fio
-
-    #     # Получаем дату рождения из QLineEdit
-    #     birth_date_str = self.birth_date_edit.text()
-    #     birth_date = self.parse_birth_date(birth_date_str)
-        
-    #     if not birth_date:
-    #         QMessageBox.warning(self, "Ошибка", "Введите корректную дату рождения в формате ДД.ММ.ГГГГ")
-    #         return
-        
-    #     if not city:
-    #         QMessageBox.warning(self, "Ошибка", "Введите город участника")
-    #         return
-        
-    #     if not region:
-    #         QMessageBox.warning(self, "Ошибка", "Введите регион участника")
-    #         return
-        
-    #     if not rank_text:
-    #         QMessageBox.warning(self, "Ошибка", "Введите рейтинг участника")
-    #         return
-        
-    #     try:
-    #         rank = int(rank_text)
-    #     except:
-    #         QMessageBox.warning(self, "Ошибка", "Рейтинг должен быть числом")
-    #         return
-        
-    #     # Формируем ФИО для полей player и fio
-    #     player_name, full_name = self.format_player_name(fio_input)
-    #     fio_city = self.format_fio_city(fio_input, city)
-        
-    #     # Получаем дату начала соревнования
-    #     title = Title.get_by_id(self.current_title_id)
-    #     competition_start_date = title.data_start
-    #     current_date = QDate.currentDate().toPyDate()
-        
-    #     # Проверяем возраст участника
-    #     age_check_result = self.check_player_age(birth_date, competition_start_date, title.vozrast)
-        
-    #     if age_check_result[0] == "too_young":
-    #         QMessageBox.warning(self, "Ошибка", 
-    #                         f"Игроку {age_check_result[1]} лет на дату начала соревнования ({competition_start_date.strftime('%d.%m.%Y')}).\n"
-    #                         f"Минимальный возраст для участия - {age_check_result[2]} лет.")
-    #         return
-    #     elif age_check_result[0] == "too_old":
-    #         QMessageBox.warning(self, "Ошибка", 
-    #                         f"Игрок превышает возрастное ограничение ({title.vozrast}).\n"
-    #                         f"На год соревнования ({competition_start_date.strftime('%d.%m.%Y')}) игроку должно быть не более {self.get_max_age_from_text(title.vozrast)} лет.")
-    #         return
-        
-    #     # Определяем статус заявки (application)
-    #     if current_date == competition_start_date:
-    #         application_status = "основная"
-    #     else:
-    #         application_status = "предварительная"
-        
-    #     try:
-    #         sex = "woman" if self.current_sex == "woman" else "man"
-    #         razryad = self.razryad_combo.currentText()
-            
-    #         # Преобразуем отчество в ID через таблицу Patronymic
-    #         patronymic_id = None
-    #         if patronymic_text and patronymic_text != "-":
-    #             patronymic, created = Patronymic.get_or_create(
-    #                 patronymic=patronymic_text,
-    #                 defaults={'sex': "w" if sex == "woman" else "m"}
-    #             )
-    #             patronymic_id = patronymic.id
-            
-    #         # Преобразуем тренера в ID через таблицу Coach
-    #         coach_id = None
-    #         if coach_text and coach_text != "-":
-    #             coach, created = Coach.get_or_create(coach=coach_text)
-    #             coach_id = coach.id
-            
-    #         # Проверяем, существует ли уже такой участник в текущем соревновании
-    #         existing = Player.get_or_none(
-    #             (Player.player == player_name) & 
-    #             (Player.title_id == self.current_title_id) &
-    #             (Player.sex == self.current_sex)
-    #         )
-            
-    #         if existing:
-    #             reply = QMessageBox.question(self, "Внимание", 
-    #                                         f"Участник {player_name} уже существует.\nОбновить данные?",
-    #                                         QMessageBox.Yes | QMessageBox.No)
-    #             if reply != QMessageBox.Yes:
-    #                 return
-                
-    #             update_data = {
-    #                 'player': player_name,
-    #                 'fio': full_name,
-    #                 'fio_city': fio_city,
-    #                 'bday': birth_date,
-    #                 'rank': rank,
-    #                 'city': city,
-    #                 'region': region,
-    #                 'razryad': razryad,
-    #                 'title_id': self.current_title_id,
-    #                 'sex': sex,
-    #                 'application': application_status,
-    #                 'patronymic_id': patronymic_id,
-    #                 'coach_id': coach_id,
-    #                 'mesto': 0
-    #             }
-    #             query = Player.update(**update_data).where(Player.id == existing.id)
-    #             query.execute()
-    #         else:
-    #             Player.create(
-    #                 player=player_name,
-    #                 fio=full_name,
-    #                 fio_city=fio_city,
-    #                 bday=birth_date,
-    #                 rank=rank,
-    #                 city=city,
-    #                 region=region,
-    #                 razryad=razryad,
-    #                 title_id=self.current_title_id,
-    #                 sex=sex,
-    #                 application=application_status,
-    #                 comment="",
-    #                 pay_rejting="",
-    #                 patronymic_id=patronymic_id,
-    #                 coach_id=coach_id,
-    #                 mesto=0
-    #             )
-            
-    #         # СИНХРОНИЗАЦИЯ С TABLICA Players_full
-    #         players_full_data = {
-    #             'player': player_name,
-    #             'bday': birth_date,
-    #             'city': city,
-    #             'region': region,
-    #             'razryad': razryad,
-    #             'coach_id': coach_id,
-    #             'patronymic_id': patronymic_id,
-    #             'sex': sex
-    #         }
-    #         self.sync_with_players_full(players_full_data)
-            
-    #         # Обновляем таблицу
-    #         self.load_participants_for_title()
-            
-    #         # Очищаем форму
-    #         self.fio_edit.clear()
-    #         self.patronymic_edit.clear()
-    #         self.birth_date_edit.clear()
-    #         self.city_edit.clear()
-    #         self.rank_edit.setText("0")
-    #         self.razryad_combo.setCurrentIndex(0)
-    #         self.coach_edit.clear()
-    #         self.sex_combo.setCurrentIndex(0)
-            
-    #         # Устанавливаем фокус на поле ФИО
-    #         self.fio_edit.setFocus()
-            
-    #         QMessageBox.information(self, "Успех", 
-    #                             f"Участник {player_name} успешно добавлен\n"
-    #                             f"Статус заявки: {application_status}")
-            
-    #     except Exception as e:
-    #         QMessageBox.critical(self, "Ошибка", f"Не удалось добавить участника: {str(e)}")
 
 # =========== массовое удаление игроков ====
     def delete_player_from_table(self):
@@ -26375,20 +26137,7 @@ class MainWindow(QMainWindow):
         for fn in style_set:
             style.append(fn)
         return style
-    
-    # def vid_double_game(self):
-    #     """Определяет кто играет в парных играх"""
-    #     double_vid = self.tableView.model().index(0, 2).data() # данные ячейки tableView
-
-    #     if double_vid == "мужские пары":
-    #         vid = "man"
-    #     elif double_vid == "женские пары":
-    #         vid = "woman"
-    #     elif double_vid == "смешанные пары":
-    #         vid = "mix"    
-
-    #     return vid
-
+ 
     def vid_double_game(self):
         """Определяет вид парных игр: man / woman / mix"""
         # 1. Пытаемся взять вид пары из комбобокса, если он есть
@@ -31500,24 +31249,7 @@ class MainWindow(QMainWindow):
                 'rank2':   self._parse_player_for_runner_full(m['player2'])['rank'],
                 'games_count': games_count,          # ← NEW
              })
-            # for m in matches_data:
-            #     begunki_data.append({
-            #         'comp_name':comp_name,
-            #         'sredi_str':sredi_str,
-            #         'date': m['date'],
-            #         'time': m['time'],
-            #         'table': m['table'],
-            #         'match_num': m['tour'],
-            #         'stage': m['stage'],
-            #         'runners_string': m['runners_string'],
-            #         'player1': self._parse_player_for_runner_full(m['player1'])['name'],
-            #         'city1': self._parse_player_for_runner_full(m['player1'])['city'],
-            #         'rank1': self._parse_player_for_runner_full(m['player1'])['rank'],
-            #         'player2': self._parse_player_for_runner_full(m['player2'])['name'],
-            #         'city2': self._parse_player_for_runner_full(m['player2'])['city'],
-            #         'rank2': self._parse_player_for_runner_full(m['player2'])['rank'],
-            #     })
-
+ 
             # Создаём PDF
             pdf = BegunokPDF(filename)
             pdf.add_begunki(begunki_data)
