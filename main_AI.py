@@ -26241,7 +26241,7 @@ class MainWindow(QMainWindow):
             schedule_full = f"{date_str_rus}"
         else:
             date_str_rus = f"{date_txt.day} {months_dict[date_txt.month]}"
-            time_str_rus = f"{time_txt.hour}:{time_txt.minute:02d}"
+            time_str_rus = f"{time_txt.hour:02d}:{time_txt.minute:02d}"
             schedule_full = f"{date_str_rus}/{time_str_rus}/ст.{table_txt}"
 
         return schedule_full
