@@ -6480,12 +6480,6 @@ class MainWindow(QMainWindow):
                 self.apply_schedule_filters()
             except:
                 pass
-        # # что мы находимся на вкладке "Дополнительно"
-        # if hasattr(self, 'schedule_stage_filter_combo') and self.schedule_stage_filter_combo is not None:
-        #     try:
-        #         self.update_stage_filter_combo()
-        #     except RuntimeError:
-        #         self.schedule_stage_filter_combo = None
 
     def _extract_group_number(self, group_str):
         """Извлекает числовой номер из строки группы (например, 'Группа 1' -> 1, '1 группа' -> 1)"""
@@ -13413,78 +13407,6 @@ class MainWindow(QMainWindow):
         # Просто сохраняем список этапов для использования при активации вкладки
         self._schedule_stages_cache = list(stages)
 
-    # def load_participants_for_title(self):
-    #     """Загрузка участников для выбранного соревнования"""
-    #     if not self.current_title_id:
-    #         self.players_model.setData([])
-    #         self.table_header.setText("👥 Список участников - выберите соревнование")
-    #         return
-        
-    #     try:
-    #         # Фильтруем X
-    #         x_player = Player.get_or_none(
-    #             (Player.player == "X") &
-    #             (Player.fio == "X") &
-    #             (Player.fio_city == "X") &
-    #             (Player.title_id == self.current_title_id)
-    #         )
-    
-    #         if x_player:
-    #             query = Player.select().where((Player.title_id == self.current_title_id) & (Player.player != "X"))
-    #         else:
-    #             query = Player.select().where(Player.title_id == self.current_title_id)
-
-    #         # Применяем фильтр по полу
-    #         if self.current_sex == "woman":
-    #             query = query.where(Player.sex == "woman")
-    #         elif self.current_sex == "man":
-    #             query = query.where(Player.sex == "man")
-            
-    #         # # Сортируем по рейтингу
-    #         # query = query.order_by(Player.rank.desc())
-            
-    #         participants_data = []
-    #         # ===========
-    #         from peewee import JOIN
-
-    #         query = (Player
-    #                 .select(Player, Coach)
-    #                 .join(Coach, on=(Player.coach_id == Coach.id), attr='coach_obj',
-    #                     join_type=JOIN.LEFT_OUTER)
-    #                 .where(...)
-    #                 .order_by(Player.rank.desc()))
-    #         #===========
-    #         for player in query:
-    #             # coach_name = ""
-    #             # if player.coach_id:
-    #             #     coach = Coach.get_or_none(Coach.id == player.coach_id)
-    #             #     if coach:
-    #             #         coach_name = coach.coach
-    #             coach_name = player.coach_obj.coach if getattr(player, 'coach_obj', None) else ""
-                
-    #             participants_data.append({
-    #                 'id': player.id,
-    #                 'fio': player.fio or player.player or "",
-    #                 'birth_date': player.bday,
-    #                 'rank': player.rank or 0,
-    #                 'city': player.city or "",
-    #                 'region': player.region or "",
-    #                 'razryad': player.razryad or "",
-    #                 'coach': coach_name,
-    #                 'sex': player.sex or "",
-    #                 'application': player.application or "предварительная"
-    #             })
-            
-    #         self.players_model.setData(participants_data)
-    #         self.update_table_header()
-            
-    #     except Exception as e:
-    #         print(f"Ошибка загрузки участников: {e}")
-    #         self.players_model.setData([])
-
-    # проба оптимизации ===
-    
-
     def load_participants_for_title(self):
         if not self.current_title_id:
             self.players_model.setData([])
@@ -13627,30 +13549,6 @@ class MainWindow(QMainWindow):
                     font-size: 11px;
                     border-radius: 3px;
                 """)    
-
-    # def check_player_age(self, birth_date, competition_start_date, age_limit_text):
-    #     """Проверка возраста участника"""
-    #     if not birth_date or not competition_start_date:
-    #         return "ok"
-        
-    #     # Вычисляем возраст на дату начала соревнования
-    #     age_at_competition = competition_start_date.year - birth_date.year
-    #     # Корректировка, если день рождения еще не наступил
-    #     if (competition_start_date.month, competition_start_date.day) < (birth_date.month, birth_date.day):
-    #         age_at_competition -= 1
-        
-    #     # Проверяем минимальный возраст (8 лет)
-    #     if age_at_competition < 8:
-    #         return "too_young"
-        
-    #     # Получаем максимальный возраст из текста ограничения
-    #     max_age = self.get_max_age_from_text(age_limit_text)
-        
-    #     # Проверяем максимальный возраст
-    #     if max_age is not None and age_at_competition >= max_age:
-    #         return "too_old"
-        
-    #     return "ok"
 # ========== новая проверка на возраст =====
     def check_player_age(self, birth_date, competition_start_date,
                          age_limit_text, title=None):
@@ -19353,7 +19251,7 @@ class MainWindow(QMainWindow):
             elements.insert(0, headers)
                         
             # Настраиваем ширину колонок
-            col_widths = [1.5*cm, 4.9*cm, 1.5*cm, 0.7*cm, 2.4*cm, 3.1*cm, 1.0*cm, 3.9*cm]
+            col_widths = [1.6*cm, 4.8*cm, 1.5*cm, 0.7*cm, 2.4*cm, 3.1*cm, 1.0*cm, 3.9*cm]
             rH = 0.45*cm
             # Создаем таблицу
             table = Table(elements, colWidths=col_widths, rowHeights=[rH] * len(elements), repeatRows=1)
@@ -20411,9 +20309,7 @@ class MainWindow(QMainWindow):
                     except:
                         pass
                 full_name = f"{player.player} {patronymic_text}".strip()
-                # else:
-                #     full_name = player.player
-                
+
                 # Форматируем дату рождения - ИСПРАВЛЕНО
                 birth_date = self.format_birth_date(player.bday)
                 
@@ -20986,22 +20882,7 @@ class MainWindow(QMainWindow):
                         id_pl = player.id if player.id else ""
                         fio = player.fio if player.fio else ""
                         city = player.city if player.city else ""
-                        # ===== old
-                        # players_info[position] = {
-                        #     'pl_id': id_pl,
-                        #     'fio': fio,
-                        #     'city': city,
-                        #     'wins': 0,
-                        #     'losses': 0,
-                        #     'total_points': 0,
-                        #     'scores': {},
-                        #     'matches': {},
-                        #     'place': 0,
-                        #     'ratio_points': 0
-                        # }
-                        # row_top = [str(position), fio]
-                        # row_bottom = ["", city]
-                        #==============
+
                         players_info[position] = {
                             'pl_id': id_pl,
                             'fio': fio,
@@ -21019,22 +20900,6 @@ class MainWindow(QMainWindow):
                         row_top = [str(position), fio, str(rank)]
                         row_bottom = ["", city, ""]
                     else:
-                        # Пустая строка для отсутствующего игрока
-                        # ===old======
-                        # players_info[position] = {
-                        #     'fio': '',
-                        #     'city': '',
-                        #     'wins': 0,
-                        #     'losses': 0,
-                        #     'total_points': 0,
-                        #     'scores': {},
-                        #     'matches': {},
-                        #     'place': 0,
-                        #     'ratio_points': 0
-                        # }
-                        # row_top = [str(position), ""]
-                        # row_bottom = ["", ""]
-                        # ==========
                         players_info[position] = {
                             'fio': '',
                             'city': '',
@@ -21174,12 +21039,7 @@ class MainWindow(QMainWindow):
                         row_bottom_winner = 2 + (winner_idx - 1) * 2
                         row_top_loser = 1 + (loser_idx - 1) * 2
                         row_bottom_loser = 2 + (loser_idx - 1) * 2
-                        # ==== old ===
-                        # data[row_top_winner][loser_idx + 1] = str(winner_points)
-                        # data[row_bottom_winner][loser_idx + 1] = winner_score
-                        # data[row_top_loser][winner_idx + 1] = str(loser_points)
-                        # data[row_bottom_loser][winner_idx + 1] = loser_score
-                        # ======
+
                         data[row_top_winner][loser_idx + 2] = str(winner_points)
                         data[row_bottom_winner][loser_idx + 2] = winner_score
                         data[row_top_loser][winner_idx + 2] = str(loser_points)
@@ -21193,27 +21053,19 @@ class MainWindow(QMainWindow):
                     row_top_idx = 1 + (position - 1) * 2
                     if info['fio']:  # реальный участник
                         # Очки
-                        # data[row_top_idx][max_pl + 2] = str(info['total_points'])
                         data[row_top_idx][max_pl + 3] = str(info['total_points'])
                         # Соотношение
                         if all_matches_in_group_played and info.get('ratio_points', ''):
-                            # data[row_top_idx][max_pl + 3] = str(info['ratio_points'])
                             data[row_top_idx][max_pl + 4] = str(info['ratio_points'])
                         else:
-                            # data[row_top_idx][max_pl + 3] = ""
                             data[row_top_idx][max_pl + 4] = ""
                         # Место
                         if all_matches_in_group_played and info.get('place', 0) > 0:
-                            # data[row_top_idx][max_pl + 4] = str(info['place'])
                             data[row_top_idx][max_pl + 5] = str(info['place'])
                         else:
-                            # data[row_top_idx][max_pl + 4] = ""
                             data[row_top_idx][max_pl + 5] = ""
                     else:
-                        # Пустая строка — ничего не пишем (ячейки и так пустые, но для надёжности)
-                        # data[row_top_idx][max_pl + 2] = ""
-                        # data[row_top_idx][max_pl + 3] = ""
-                        # data[row_top_idx][max_pl + 4] = ""
+
                         data[row_top_idx][max_pl + 3] = ""
                         data[row_top_idx][max_pl + 4] = ""
                         data[row_top_idx][max_pl + 5] = ""
@@ -31214,9 +31066,6 @@ class MainWindow(QMainWindow):
         if stage_name in ["Нет активного соревнования", "Нет добавленных этапов"]:
             QMessageBox.warning(self, "Ошибка", "Нет доступных этапов")
             return
-        
-        # Проверяем, что этап соответствует текущему полу
-        # sex = self.current_sex if self.current_sex else "man"
 
         sex = self.get_active_sex()
 
@@ -31518,7 +31367,6 @@ class MainWindow(QMainWindow):
         Формат: "Фамилия Имя Отчество/Город"
         Возвращает словарь с именем, рангом и городом
         """
-        # result = {'name': "X", 'rank': "", 'city': ""}
         result = {'name': "", 'rank': "", 'city': ""}
         doubles_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
 
@@ -31601,165 +31449,6 @@ class MainWindow(QMainWindow):
         import re
         match = re.search(r'\d+', group_name)
         return int(match.group()) if match else 0
-# ============ оригинал ===================    
-    # def _create_round_robin_final_automatically(self, stage, source_stage, exit_count):
-    #     """
-    #     Автоматическая жеребьевка финала по круговой системе.
-    #     final_number: номер финала (1, 2, ...)
-    #     source_stage: откуда брать игроков (если None – определяется автоматически)
-    #     exit_count: сколько игроков выходит из каждой группы (1 или 2)
-    #     """
-    #     stage_name = stage.stage
-    #     system = System.get_or_none(
-    #         (System.title_id == self.current_title_id) &
-    #         (System.sex == self.current_sex) &
-    #         (System.stage == stage_name))
-
-    #     # 1. Определяем источник игроков
-    #     if source_stage is None:
-    #         if stage_name == "1-й финал":
-    #             # Сначала проверяем наличие 1-го полуфинала
-    #             semifinal1 = System.get_or_none(
-    #                 (System.title_id == self.current_title_id) &
-    #                 (System.stage == "Квалификация. 1-й полуфинал")
-    #             )
-    #             if semifinal1:
-    #                 source_stage = "Квалификация. 1-й полуфинал"
-    #             else:
-    #                 source_stage = "Квалификация"
-    #         else:
-    #             semifinal2 = System.get_or_none(
-    #                 (System.title_id == self.current_title_id) &
-    #                 (System.stage == "Квалификация. 2-й полуфинал")
-    #             )
-    #             if semifinal2:
-    #                 source_stage = "Квалификация. 2-й полуфинал"
-    #             else:
-    #                 source_stage = "Квалификация"
-        
-    #     # 2. Получаем игроков из источника
-    #     if "полуфинал" in source_stage.lower():
-    #         players_by_group, actual_exit_count = self.get_players_for_final(source_stage, exit_count)
-    #     else:
-    #         players_by_group = self.get_players_from_qualification_for_final(stage, exit_count)
-        
-    #     if not players_by_group:
-    #         QMessageBox.warning(self, "Ошибка", f"Нет игроков для финала {stage_name}")
-    #         return None
-        
-    #     # 3. Сортируем группы по номеру
-    #     sorted_groups = sorted(players_by_group.keys(), key=self._extract_number_from_group)
-        
-    #     # 4. Распределение игроков по позициям в круговой таблице
-    #     total_players = sum(len(players_by_group[g]) for g in sorted_groups)
-    #     assigned_players = [None] * total_players
-        
-    #     if exit_count == 1:
-    #         # Просто по порядку групп
-    #         idx = 0
-    #         for group in sorted_groups:
-    #             for player in players_by_group[group]:
-    #                 assigned_players[idx] = player
-    #                 idx += 1
-    #     else:  # exit_count = 2 и более
-    #         # Сначала по месту затем по группе
-    #         all_athletes = []
-    #         for group_id, athletes in players_by_group.items():
-    #             for athlete in athletes:
-    #                 # Добавляем информацию о группе (опционально)
-    #                 athlete_with_group = athlete.copy()
-    #                 athlete_with_group["group"] = group_id
-    #                 all_athletes.append(athlete_with_group)
-
-    #         # Сортируем: сначала по месту, затем (опционально) по имени
-    #         sorted_athletes = sorted(all_athletes, key=lambda x: (x["place"]))
-
-    #         idx = 0
-    #         # for group in sorted_groups:
-    #         for player in sorted_athletes:
-    #             assigned_players[idx] = player
-    #             idx += 1
-            
-    #         k = 0
-
-    #         for group in sorted_groups:
-                
-    #             group_players = players_by_group[group]
-    #             # вариант мой с турами ===
-    #             tour = self.tours_list(total_players)
-    #             tour_first = tour[0][k]
-    #             positions = tour_first.split('-')
-    #             posic1 = int(positions[0])  # переводим в индекс массива
-    #             posic2 = int(positions[1])
-    #             pos = [posic1, posic2]
-
-    #             left = 0
-
-    #             for pl in group_players:
-    #                 player = pl['name']
-    #             # 5. Заполняем Game_list и Choice
-    #                 choice_id = pl['choice_id']
-
-    #                 # Обновляем Choice
-    #                 Choice.update(
-    #                     final=stage_name,
-    #                     posev_final=pos[left],
-    #                     mesto_final=0,
-    #                 ).where(Choice.id == choice_id).execute()
-
-    #                 # Создаём запись в Game_list
-    #                 Game_list.create(
-    #                     number_group=stage_name,
-    #                     rank_num_player=pos[left],
-    #                     player_group_id=pl['player_id'],
-    #                     system_id=system.id,
-    #                     title_id=self.current_title_id,
-    #                     sex=self.current_sex if self.current_sex else "man") 
-    #                 left += 1
-    #             k += 1
-            
-    #         # 6. Создаём туры и матчи
-    #         tours = self.tours_list(total_players)
-    #         for tour_idx, matches in enumerate(tours, 1):
-    #             for tour in matches:
-
-    #                 positions = tour.split('-')
-    #                 pos1 = int(positions[0])  # переводим в индекс массива
-    #                 pos2 = int(positions[1])
-
-    #                 if pos1 > total_players or pos2 > total_players:
-    #                     continue
-    #                 player1 = assigned_players[pos1 - 1]
-    #                 player2 = assigned_players[pos2 - 1]
-    #                 if not player1 or not player2:
-    #                     continue
-    #                 player1_name = self.get_player_fio_city(player1['player_id'])
-    #                 player2_name = self.get_player_fio_city(player2['player_id'])
-    #                 tours_str = f"{pos1}-{pos2}"
-    #                 Result.create(
-    #                     number_group=stage_name,
-    #                     system_stage="финальный",
-    #                     player1=player1_name,
-    #                     player2=player2_name,
-    #                     tours=tours_str,
-    #                     round=str(tour_idx),
-    #                     title_id=self.current_title_id,
-    #                     system_id=system.id,
-    #                     sex=self.current_sex if self.current_sex else "man"
-    #                 )
-        
-    #     # 9. Перенос результатов из предыдущих этапов (если игроки встречались ранее)
-    #     self.transfer_results_to_final(stage_name, source_stage, assigned_players)
-        
-    #     # 10. Устанавливаем флаг choice_flag для записей Choice, участвующих в финале
-    #     self.set_choice_flag_for_stage(stage_name, flag=1)
-        
-    #     QMessageBox.information(self, "Успех",
-    #         f"Автоматическая жеребьёвка {stage_name} завершена.\n"
-    #         f"Участников: {total_players}\n"
-    #         f"Создано встреч: {len(tours) * (total_players // 2)}")
-        
-    #     return assigned_players
 # =========== мой вариант ============================
     def create_round_robin_final_automatically(self, stage, source_stage, exit_count):
         """
@@ -33363,7 +33052,6 @@ class MainWindow(QMainWindow):
             return
         
         # Получаем туры для круговой системы
-        # tours = self.get_round_robin_tours(total_players)
         tours = self.tours_list(total_players)
         
         group_name = "1 группа"
@@ -34056,9 +33744,6 @@ class MainWindow(QMainWindow):
             sorted_indices = [idx for idx, _ in sorted_sportsmen]
             count_posevs = len(posevs_num[1])
             # # ==== мой вариант с неполной сеткой ===
-            # count_num = self.get_olympic_bracket_size(posevs_num[0]) # получаем полную сетку
-            # placement = {i: None for i in range(1, count_num + 1)}
-
             placement = {i: None for i in range(1, posevs_num[0] + 1)}
     
             for attempt in range(max_attempts):
