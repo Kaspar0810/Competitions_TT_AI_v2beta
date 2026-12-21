@@ -8069,7 +8069,7 @@ class MainWindow(QMainWindow):
                                 res_id_lose.player2 = loser_name
                             res_id_lose.save()
 
-        # ---- 3-е место для проигравшего полуфинала ----
+                # ---- 3-е место для проигравшего полуфинала ----
                 if type_table == "Олимпийская (за 1-3 место)" \
                         and (system.no_game or "") == "3":
                     bracket_size = self.get_olympic_bracket_size(max_pl)
@@ -8080,6 +8080,18 @@ class MainWindow(QMainWindow):
                     self._record_third_place_losers(
                         system, bracket_size, num_game_int, loser_name
                     )
+
+                # ─── Место проигравшему в олимпийской сетке ───
+                #   Для сетки «за 1-3 место» проигравшие в ранних раундах
+                #   не попадают в матчи за места — пишем min_place раунда
+                #   сразу при сохранении результата (как у пар).
+                try:
+                    type_low = (type_table or "").lower()
+                    is_1_3 = ("1-3" in type_low or "1–3" in type_low)
+                    if "Олимпийская" in (type_table or "") and is_1_3:
+                        self._write_loser_place(system, loser_name, match)
+                except Exception as _e:
+                    print(f"save_match_result_compact: _write_loser_place: {_e}")
             # Показываем сообщение
             QMessageBox.information(self, "Успех", 
                                 f"Результат сохранен!\n"
@@ -19153,10 +19165,15 @@ class MainWindow(QMainWindow):
                 return
 
             # ═══════════════════════════════════════════════════════════════════
-            # ДИАПАЗОНЫ МЕСТ ПО ФИНАЛАМ (для определения «красивых» меток)
-            #   собираем все олимпийские System для этого пола и их place_stage
+            # ОПРЕДЕЛЯЕМ, ГДЕ ПРИМЕНЯТЬ ДИАПАЗОНЫ
+            #   Только для сеток «Олимпийская (за 1-3 место)».
+            #   Для «минус 2» и «с розыгрышем всех мест» — все места единичные.
+            #
+            #   Собираем для каждого финала «за 1-3» его bracket_size,
+            #   чтобы правильно вычислить шаг диапазона.
             # ═══════════════════════════════════════════════════════════════════
-            final_ranges = []
+            pairs_list = ["Мужские пары", "Женские пары", "Смешанные пары"]
+            final_1_3 = []
             try:
                 finals = list(
                     System
@@ -19164,92 +19181,90 @@ class MainWindow(QMainWindow):
                     .where(
                         (System.title_id == self.current_title_id) &
                         (System.sex == self.current_sex) &
-                        (System.type_table.contains("Олимпийская"))
+                        (System.type_table.contains("Олимпийская")) &
+                        (System.type_table.contains("1-3")) &
+                        (System.stage.not_in (pairs_list))
                     )
                     .order_by(System.id)
                 )
                 for f in finals:
+                    # final_1_3.append(f.stage)
+                    bs = self.get_olympic_bracket_size(f.max_player or 0) or 0
+                    if bs < 4:
+                        continue
+                    # Диапазон мест этого финала — из real_place_for_final
                     rp = self.real_place_for_final(f.stage) or {}
                     places = rp.get("place_stage") or []
-                    if places:
-                        mp = self.get_olympic_bracket_size(f.max_player or 0) or 0
-                        places = list(range(1, mp + 1)) if mp else []
                     if not places:
-                        continue
-                    final_ranges.append({
+                        # fallback: от 1 до bs
+                        places = list(range(1, bs + 1))
+                    final_1_3.append({
                         "stage":        f.stage,
                         "lo":           min(places),
                         "hi":           max(places),
-                        "bracket_size": self.get_olympic_bracket_size(f.max_player or 0) or 0,
+                        "bracket_size": bs,
                         "play_third":   self._system_has_third_place_match(f),
-                        "type":         (f.type_table or "").lower(),
                     })
             except Exception as _e:
-                print(f"export_final_protocol_pdf: final_ranges: {_e}")
+                print(f"export_final_protocol_pdf: final_1_3: {_e}")
 
 
             def _place_label(mesto):
-                """Метка места для одиночного итогового протокола.
-
-                Логика — та же, что в парном протоколе: диапазон «lo-hi»
-                ставится, когда mesto совпадает с НИЖНЕЙ ГРАНИЦЕЙ какого-то
-                раунда `_doubles_round_places(bracket_size, r, …)`.
-
-                Диапазоны применяются ТОЛЬКО к сетке «за 1-3 место».
-                Для «минус 2» и «с розыгрышем всех мест» — единичные места.
+                """Метка места.
+                По умолчанию — единичное: «33 место».
+                Для сетки «за 1-3 место» — если mesto попадает в диапазон
+                одного из final_1_3 и mesto — НИЖНЯЯ граница какого-то
+                раунда, возвращаем «lo-hi место».
                 """
                 m = int(mesto)
 
-                # ─── Найти финал, в диапазон которого попадает m ───
+                # ─── Ищем сетку «за 1-3», в диапазон которой попадает m ───
                 fr = None
-                for f in final_ranges:
+                for f in final_1_3:
                     if f["lo"] <= m <= f["hi"]:
                         fr = f
                         break
                 if fr is None:
+                    # не в «за 1-3» — единичное
                     return f"{m} место"
 
-                t_low = fr["type"]
-                bs = fr["bracket_size"] or 0
-                play3 = fr["play_third"]
+                # ─── Тип — «за 1-3». Локальное место внутри финала ───
                 lo_abs = fr["lo"]
-
-                # ─── Диапазоны только для «за 1-3 место» ───
-                if not ("1-3" in t_low or "1–3" in t_low):
-                    return f"{m} место"
-
-                # ─── Локальное место внутри этого финала (1-based) ───
+                bs = fr["bracket_size"]
+                play3 = fr["play_third"]
                 local_m = m - lo_abs + 1
+                # local_m = m + 1
 
-                # 1, 2, 3, 4 — всегда единичные
-                if local_m == 1:
-                    return f"{m} место"
-                if local_m == 2:
-                    return f"{m} место"
-                if local_m == 3:
+                # 1, 2, 3, 4 — единичные
+                if local_m in (1, 2, 3):
                     return f"{m} место"
                 if local_m == 4 and play3:
                     return f"{m} место"
 
-                # ─── 5+ — ищем диапазон через _doubles_round_places ───
-                total_rounds = int(math.log2(bs)) if bs >= 2 else 1
-                for r in range(1, total_rounds + 1):
-                    try:
-                        lo, hi = self._doubles_round_places(
-                            bs, r, play_third_place=play3
-                        )
-                    except Exception:
-                        continue
-                    # Как и в парном протоколе — только для нижней границы
-                    if local_m == lo:
-                        # абсолютные координаты: lo_abs + (lo-1) .. lo_abs + (hi-1)
-                        abs_lo = lo_abs + lo - 1
-                        abs_hi = lo_abs + hi - 1
+                # ─── 5+ — определяем диапазон от local_m ───
+                #   Логика: если local_m — нижняя граница какого-то раунда,
+                #   то hi = local_m + 2^k - 1, где k = размер блока.
+                #   Проще: перебираем «уровни» сетки сверху вниз.
+
+                # Уровни: 1/2 (мест 3-4), 1/4 (5-8), 1/8 (9-16), 1/16 (17-32), 1/32 (33-64)
+                # local_m == 5 → 5-8
+                # local_m == 9 → 9-16
+                # local_m == 17 → 17-32
+                # local_m == 33 → 33-64
+                # и так далее до bs.
+                level_lo = 5
+                level_size = 4          # 5-8 → 4 места
+                while level_lo <= bs:
+                    if local_m == level_lo:
+                        abs_lo = lo_abs + level_lo - 1
+                        abs_hi = abs_lo + level_size - 1
                         return f"{abs_lo}-{abs_hi} место"
+                    level_lo += level_size
+                    level_size *= 2
 
                 # fallback — единичное
                 return f"{m} место"
-
+# =====================================================
             # Создаём папку, если её нет
             pdf_dir = "table_pdf"
             if not os.path.exists(pdf_dir):
@@ -19338,15 +19353,15 @@ class MainWindow(QMainWindow):
             elements.insert(0, headers)
                         
             # Настраиваем ширину колонок
-            col_widths = [1.28*cm, 5.0*cm, 1.5*cm, 0.7*cm, 2.5*cm, 3.2*cm, 1.0*cm, 4.0*cm]
-            rH = 0.46*cm
+            col_widths = [1.5*cm, 4.9*cm, 1.5*cm, 0.7*cm, 2.4*cm, 3.1*cm, 1.0*cm, 3.9*cm]
+            rH = 0.45*cm
             # Создаем таблицу
             table = Table(elements, colWidths=col_widths, rowHeights=[rH] * len(elements), repeatRows=1)
 
             # Стиль таблицы
             table_style = TableStyle([
                 ('FONTNAME', (0, 0), (-1, -1), 'DejaVuSerif'),
-                ('FONTSIZE', (0, 0), (-1, -1), 7),
+                ('FONTSIZE', (0, 0), (-1, -1), 6),
                 ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
                 ('TOPPADDING', (0, 0), (-1, -1), 2),
                 ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -22284,9 +22299,6 @@ class MainWindow(QMainWindow):
             else:
                 if no_game == "":# 3-е место разыгывается
                     game_loser = 0 if number_game not in dict_loser else dict_loser[number_game] 
-                    #     game_loser = 0
-                    # else:                   
-                    #     game_loser = dict_loser[number_game]
                 else:
                     game_loser = 0
             snoska.append(game_loser)
@@ -29202,6 +29214,122 @@ class MainWindow(QMainWindow):
 
         return None
 
+    def _write_loser_place(self, system, loser_name, match):
+        """Пишет в БД min_place раунда вылета (для одиночки, олимпийская сетка).
+
+        Для сетки «за 1-3 место» места вылетевших в ранних раундах
+        записываются как нижняя граница диапазона + сдвиг финала
+        (например, для 3-го финала за 1-3 lo_abs=65:
+        1/8 → 9 → 65+9-1 = 73
+        1/4 → 5 → 65+5-1 = 69
+        1/2 → 3 → 65+3-1 = 67 — но полуфинал обрабатывается отдельно).        
+        """
+
+
+        if not loser_name or loser_name == "X":
+            return
+
+        try:
+            bracket_size = self.get_olympic_bracket_size(system.max_player or 0)
+        except Exception:
+            bracket_size = 0
+        if bracket_size < 2:
+            return
+
+        try:
+            num_game = int(match.tours)
+        except (TypeError, ValueError):
+            num_game = 0
+        if num_game <= 0:
+            return
+
+        # ─── Раунд вылета по номеру матча ───
+        total_rounds = int(math.log2(bracket_size))
+        cum = 0
+        eliminated_round = total_rounds
+        for _r in range(1, total_rounds + 1):
+            cum += bracket_size // (2 ** _r)
+            if num_game <= cum:
+                eliminated_round = _r
+                break
+
+        # финал: места 1/2 — через place_list; сюда не лезем
+        if eliminated_round == total_rounds:
+            return
+
+        try:
+            play_third = self._system_has_third_place_match(system)
+        except Exception:
+            play_third = True
+
+        # ─── Локальное min_place раунда ───
+        try:
+            min_place, _ = self._doubles_round_places(
+                bracket_size, eliminated_round,
+                play_third_place=play_third
+            )
+        except Exception:
+            return
+
+        # ─── Сдвиг финала (lo_abs) для «за 1-3» ───
+        lo_abs = 0
+        type_low = (system.type_table or "").lower()
+        if "1-3" in type_low or "1–3" in type_low:
+            try:
+                finals = System.select().where(
+                    (System.title_id == self.current_title_id) &
+                    (System.sex == self.current_sex) &
+                    (System.stage.contains("финал"))
+                ).order_by(System.id)
+                for fin in finals:
+                    final = fin.stage
+                    if final == system.stage:
+                        break
+                    else:
+                        lo_abs += fin.max_player
+                # rp = self.real_place_for_final(system.stage) or {}
+                # places = rp.get("place_stage") or []
+                # if places:
+                #     lo_abs = min(places)
+            except Exception:
+                pass
+
+        abs_place = lo_abs + min_place
+
+        # ─── Ищем Player по ФИО ───
+        pl = Player.get_or_none(
+            (Player.title_id == self.current_title_id) &
+            (Player.sex == system.sex) &
+            (Player.fio_city == loser_name)
+        )
+        if not pl:
+            # пробуем по фамилии + имя (если loser_name — сокращённое)
+            surname = loser_name.split()[0] if loser_name.split() else loser_name
+            pl = (Player
+                .select()
+                .where(
+                    (Player.title_id == self.current_title_id) &
+                    (Player.sex == system.sex) &
+                    (Player.player.startswith(surname))
+                )
+                .first())
+        if pl:
+            pl.mesto = abs_place
+            pl.save()
+
+        # ─── Choice.mesto_final ───
+        if pl:
+            try:
+                ch = Choice.get_or_none(
+                    (Choice.title_id == self.current_title_id) &
+                    (Choice.player_choice_id == pl.id)
+                )
+                if ch:
+                    ch.mesto_final = abs_place
+                    ch.save()
+            except Exception:
+                pass
+
     def _save_places_to_db(self, players_info, final_stage):
         """
         Сохраняет места игроков в зависимости от стадии:
@@ -29257,8 +29385,6 @@ class MainWindow(QMainWindow):
                         choice.mesto_group = place
                     elif final_stage in semifinal_list:
                         choice.mesto_semi_final = place
-                    # else:
-                    #     choice.mesto_semi_final = place
                     choice.save()
                     updated_choice += 1
 
@@ -29564,81 +29690,7 @@ class MainWindow(QMainWindow):
             self.calculate_internal_points_scored_conceded(r, w_idx, l_idx, stats)
 
         return stats
-    # def resolve_multiple_players_tie(self, players, results_group,
-    #                                 original_points=None, standings=None):
-    #     if not players:
-    #         return []
-    #     if len(players) == 1:
-    #         p = players[0].copy()
-    #         p['place_in_group'] = 1
-    #         p.setdefault('ratio_points', '')
-    #         return [p]
-
-    #     indices = {p['idx'] for p in players}
-    #     stats = self._internal_stats(indices, results_group)
-
-    #     # --- Шаг 1: очки ---
-    #     groups = self._split_by_metric(players, stats, 'points')
-    #     print(f"[tie] {sorted(indices)} step1 points -> "
-    #         f"{[(v, [p['idx'] for p in g]) for v, g in groups]}")
-
-    #     # Шаг 2: партии
-    #     if len(groups) == 1:
-    #         for idx in indices:
-    #             won = stats[idx]['won_games']
-    #             lost = stats[idx]['lost_games']
-    #             stats[idx]['ratio_games'] = (won / lost) if lost else float(won)
-    #         groups = self._split_by_metric(players, stats, 'ratio_games')
-
-    #     # Если партии тоже равны — считаем мячи (используем уже готовые
-    #     # points_scored / points_conceded из _internal_stats!)
-    #     if len(groups) == 1:
-    #         for idx in indices:
-    #             sc = stats[idx]['points_scored']
-    #             cc = stats[idx]['points_conceded']
-    #             stats[idx]['ratio_balls'] = (sc / cc) if cc else float(sc)
-    #         groups = self._split_by_metric(players, stats, 'ratio_balls')
-
-    #     # --- Шаг 3: мячи ---
-    #     if len(groups) == 1:
-    #         for idx in indices:
-    #             sc = stats[idx]['points_scored']
-    #             cc = stats[idx]['points_conceded']
-    #             stats[idx]['ratio_balls'] = (sc / cc) if cc else float(sc)
-    #         groups = self._split_by_metric(players, stats, 'ratio_balls')
-    #         print(f"[tie] step3 balls -> "
-    #             f"{[(round(v, 3), [p['idx'] for p in g]) for v, g in groups]}")
-
-    #     # --- Fallback: всё ещё равенство → по idx ---
-    #     if len(groups) == 1 and len(groups[0][1]) > 1:
-    #         print(f"[tie] fallback by idx for "
-    #             f"{[p['idx'] for p in groups[0][1]]}")
-    #         result = []
-    #         for i, p in enumerate(sorted(groups[0][1], key=lambda x: x['idx']), 1):
-    #             pc = p.copy()
-    #             pc['place_in_group'] = i
-    #             pc['ratio_points'] = ''
-    #             result.append(pc)
-    #         return result
-
-    #     # --- Расстановка мест ---
-    #     result = []
-    #     place = 1
-    #     for metric_value, subgroup in groups:
-    #         if len(subgroup) == 1:
-    #             p = subgroup[0].copy()
-    #             p['place_in_group'] = place
-    #             p['ratio_points'] = self._format_metric(metric_value)
-    #             result.append(p)
-    #         else:
-    #             base = place - 1
-    #             for sp in self.resolve_multiple_players_tie(subgroup, results_group):
-    #                 sp['place_in_group'] += base
-    #                 result.append(sp)
-    #         place += len(subgroup)
-
-    #     return result
-
+ 
     def resolve_multiple_players_tie(self, players, results_group,
                                     original_points=None, standings=None):
         """
@@ -32825,14 +32877,40 @@ class MainWindow(QMainWindow):
             (System.sex == self.current_sex)
         ).order_by(System.id))
 
-        # ─── 1. Полные списки мест для КАЖДОГО этапа: 1..max_player ───
-        # (включая финалы — суперфиналу нужны места из 1-го финала)
+               # ─── 1. Полные списки мест для КАЖДОГО этапа ───
+        #   Для финалов стартовое место = (максимальное место предыдущего
+        #   финала) + 1. Для квалификации/полуфиналов — места с 1,
+        #   потому что они «первые» в своей ветке.
+        #
+        #   Пример: 1-й финал (max=32) → [1..32];
+        #           2-й финал (max=32) → [33..64];
+        #           3-й финал (max=32) → [65..96].
         player_max_stage = {}
+        next_start = 1
         for h in system:
-            if h.stage:
-                player_max_stage[h.stage] = list(
-                    range(1, (h.max_player or 0) + 1)
-                )
+            if not h.stage:
+                continue
+
+            max_pl = int(h.max_player or 0)
+            if max_pl <= 0:
+                player_max_stage[h.stage] = []
+                continue
+
+            st_low = (h.stage or "").strip().lower()
+            is_final = "финал" in st_low and "полуфинал" not in st_low
+
+            if is_final:
+                # финалы идут цепочкой, места сдвигаются
+                start = next_start
+            else:
+                # квалификация / полуфинал — всегда с 1
+                start = 1
+
+            player_max_stage[h.stage] = list(range(start, start + max_pl))
+
+            # готовим старт для следующего финала только после финала
+            if is_final:
+                next_start = start + max_pl
 
         place_players = []
 
@@ -32861,12 +32939,14 @@ class MainWindow(QMainWindow):
 
             # ─── Обычная логика для остальных этапов ───
             mesta_stage = mesta_list[:exit_out]
+            # mesta_stage = list(range(start, start + max_pl))
 
             if stage not in group_list:
                 place_players.append({
                     'stage': stage,
                     'stage_exit': stage_out,
-                    'place_stage': mesta_stage.copy(),
+                    'place_stage': player_max_stage[stage],
+                    # 'place_stage': mesta_stage.copy(),
                 })
 
             # уменьшаем источник, чтобы следующие этапы не брали те же места
